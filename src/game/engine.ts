@@ -38,6 +38,7 @@ export interface Shot { from: Tower; target: Enemy; x: number; y: number; tx: nu
 export type GameEvents = {
   towerPlaced: Tower;
   towerFired: { tower: Tower; target: Enemy };
+  shotHit: { tower: Tower; x: number; y: number; effect: Effect }; // Geschoss angekommen (z. B. für Explosionen)
   waveStart: { number: number; wave: { taunt: string; enemies: ResolvedGroup[] } };
   waveEnd: { number: number; income: number };
   enemyKilled: Enemy;
@@ -282,6 +283,7 @@ export class Game {
       const dist = Math.hypot(s.tx - s.x, s.ty - s.y);
       if (dist <= step) {
         this.hit(s.from, s.target, s.tx, s.ty);
+        this.events.emit('shotHit', { tower: s.from, x: s.tx, y: s.ty, effect: s.effect });
         return false;
       }
       s.x += ((s.tx - s.x) / dist) * step;

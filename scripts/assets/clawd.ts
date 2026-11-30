@@ -17,6 +17,8 @@ const U = 0.08; // 1 Pixel des Sprites = 0.08 Einheiten → Clawd ist ca. 0.96 b
 const ORANGE = 0xd97757; // Claude-Orange, zugleich Modellfarbe von Sonnet (CLAUDE.md)
 const BLACK = 0x1a1a1a;
 const NINJA = 0x2a2420; // Stoff von Stirnband und Maske
+const GOLD = 0xe2b04f; // Modellfarbe von Opus (CLAUDE.md)
+const STEEL = 0x4a3c34; // Sockel-Farbe aus der Palette, hier für Rohr und Riemen
 
 // Ein Material für alles; die Farbe steckt in den Vertex-Farben.
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, flatShading: true });
@@ -103,6 +105,38 @@ for (const [name, side] of [['tail_L', 1], ['tail_R', -1]] as const) {
 }
 body.add(sonnet);
 
+// Zylinder mit Radius r und Länge len (Pixel) entlang Y, Fuß im Ursprung des Knotens.
+function cyl(name: string, color: number, r: number, len: number, segments = 7) {
+  const geo = new THREE.CylinderGeometry(r * U, r * U, len * U, segments).translate(0, (len / 2) * U, 0);
+  const c = new THREE.Color(color);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = name;
+  return mesh;
+}
+
+// Opus = Sprengmeister: goldener Bauhelm mit Schirm und Kamm, Mörser-Rohr schräg auf dem Rücken mit Riemen.
+const opus = new THREE.Group();
+opus.name = 'acc_opus';
+opus.add(
+  box('helmet_brim', GOLD, [-4.8, 6, -3.6, 4.8, 6.45, 4.4]),
+  box('helmet_dome', GOLD, [-3.8, 6.45, -2.8, 3.8, 8.2, 2.8]),
+  box('helmet_ridge', GOLD, [-0.6, 8.2, -2.8, 0.6, 8.7, 2.8]),
+  box('strap_L', STEEL, [4.5, 0.5, -3.1, 4.65, 6, -2.3]),
+  box('strap_R', STEEL, [-4.65, 0.5, -3.1, -4.5, 6, -2.3]),
+  box('strap_back', STEEL, [-4.65, 2.2, -3.25, 4.65, 3, -3]),
+  box('cannon_mount', STEEL, [-6, 2.2, -4.2, -4.5, 3.4, -3]),
+);
+// Rohr: Drehpunkt hinten an der rechten Schulter, schräg nach oben und vorn; "attack" lässt es zurückstoßen.
+const cannon = new THREE.Group();
+cannon.name = 'cannon';
+cannon.position.set(-5.9 * U, 3 * U, -3.6 * U); // rechte Schulter (Clawd schaut nach +Z)
+cannon.rotation.x = THREE.MathUtils.degToRad(35); // kippt die Mündung Richtung +Z (nach vorn)
+cannon.add(cyl('cannon_tube', STEEL, 1.3, 7), cyl('cannon_rim', GOLD, 1.6, 0.8));
+cannon.children[1].position.y = 6.4 * U; // goldener Ring an der Mündung
+opus.add(cannon);
+body.add(opus);
+
 // ---------- Animationen ----------
 const rad = THREE.MathUtils.degToRad;
 const q = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z))).toArray();
@@ -143,6 +177,8 @@ const attack = new THREE.AnimationClip('attack', 0.35, [
   rot('arm_L', T, [[0, 0, 0], [0, 20, 0], [0, -40, 0], [0, 0, 0]]),
   rot('arm_R', T, [[0, 0, 0], [0, -20, 0], [0, 40, 0], [0, 0, 0]]),
   ...eyes(T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
+  // Opus: Rohr stößt beim Schuss zurück (bei anderen Türmen ausgeblendet, schadet dort nicht).
+  rot('cannon', T, [[35, 0, 0], [30, 0, 0], [48, 0, 0], [35, 0, 0]]),
 ]);
 
 // alert (0.6 s, Loop): Gegner in Reichweite – hibbeliges Hüpfen, Arme hoch, große Augen.

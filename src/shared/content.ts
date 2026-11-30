@@ -5,7 +5,7 @@ import type { EnemyDef, MapDef, TowerDef } from './types';
 export const TOWER_TYPES: Record<string, TowerDef> = {
   haiku: { name: 'Haiku', damage: 1, range: 2.5, fireRate: 1.5, effect: 'none', cost: 40, model: 'assets/towers/clawd.glb' },
   sonnet: { name: 'Sonnet', damage: 1, range: 3, fireRate: 4, effect: 'none', cost: 90, model: 'assets/towers/clawd.glb' },
-  opus: { name: 'Opus', damage: 2, range: 2.5, fireRate: 0.8, effect: 'splash', cost: 160 },
+  opus: { name: 'Opus', damage: 2, range: 2.5, fireRate: 0.8, effect: 'splash', cost: 160, model: 'assets/towers/clawd.glb' },
   fable: { name: 'Fable', damage: 1, range: 5, fireRate: 12, effect: 'none', cost: 400 },
   // Schießt nicht, verdient API-Credits pro überstandener Welle; amortisiert sich nach 4 Wellen.
   datacenter: { name: 'Rechenzentrum', damage: 0, range: 0.5, fireRate: 0.1, effect: 'none', cost: 120, income: 30 },
