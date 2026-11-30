@@ -65,6 +65,7 @@ Alles von außen (Map, Claude) läuft durch `sanitizeTower` / `sanitizeWave` und
 | `game:state` | `{ lives, credits, wave, waves, phase, enemiesLeft, selected, towers }` | Spiel → Menü (HUD, nur bei Änderung) |
 | `menu:selectTower` | `{ id }` | Menü → Spiel (Klick im Turm-Dock) |
 | `menu:startWave` | – | Menü → Spiel (Welle-Button, wie Leertaste) |
+| `menu:speed` | `{ speed }` (1 oder 2, Tempo-Knopf bzw. Taste F) | Menü → Spiel |
 
 ```ts
 import { bus } from '../shared/events';

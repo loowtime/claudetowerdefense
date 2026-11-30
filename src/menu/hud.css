@@ -258,6 +258,27 @@
 .hud-go:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 0 var(--clay-deep); }
 .hud-bar .hud-go.is-busy { background: rgb(255 217 184 / 0.04); color: var(--muted); border: 1px solid var(--hair); box-shadow: none; }
 
+/* Tempo-Knopf: gleiche Kachel wie die Türme, bei 2× goldener Rand und das Symbol leuchtet */
+.hud-speed {
+  width: 72px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: rgb(255 217 184 / 0.04);
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
+}
+.hud-speed .ico { width: 26px; height: 26px; fill: currentColor; }
+.hud-speed:hover { background: rgb(255 217 184 / 0.08); color: var(--paper); }
+.hud-speed:active { transform: translateY(1px); }
+.hud-speed.is-fast { color: var(--opus); border-color: var(--opus); background: color-mix(in srgb, var(--opus) 16%, transparent); }
+
 .hud-taunt { box-shadow: 0 4px 0 #c9bfb2, 0 12px 24px rgb(0 0 0 / 0.35); }
 
 @media (max-width: 860px) {
@@ -265,6 +286,7 @@
   .hud-bar .hud-dock { flex: 1; min-width: 0; }
   .hud-card { width: auto; flex: 1; min-width: 0; }
   .hud-bar .hud-go { padding: 0 14px; font-size: 16px; }
+  .hud-speed { width: 56px; font-size: 15px; }
 }
 
 /* Echte Turm-Modelle in den Karten (gerendert aus dem GLB, das im Spiel platziert wird).

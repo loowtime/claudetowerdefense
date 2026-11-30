@@ -25,6 +25,7 @@ export type AppEvents = {
   'game:state': GameState; // Spiel-HUD (src/menu/hud.ts)
   'menu:selectTower': { id: string }; // Klick im Turm-Dock
   'menu:startWave': void; // Welle-Button im HUD (wie Leertaste)
+  'menu:speed': { speed: number }; // Spieltempo aus dem HUD (1 = normal, 2 = doppelt); neue Partie startet mit 1
 };
 
 type Args<T> = T extends void ? [] : [T];

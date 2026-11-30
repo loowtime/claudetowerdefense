@@ -69,6 +69,7 @@ Details und Beispiele: [`src/game/README.md`](src/game/README.md). Alle Inhalte 
 | `game:state` | `{ lives, credits, wave, waves, phase, enemiesLeft, selected, towers }` | Spiel → Menü (HUD, nur bei Änderung) |
 | `menu:selectTower` | `{ id }` | Menü → Spiel (Klick im Turm-Dock) |
 | `menu:startWave` | – | Menü → Spiel (Welle-Button) |
+| `menu:speed` | `{ speed }` (1 oder 2, Tempo-Knopf bzw. Taste F) | Menü → Spiel |
 
 Kartenwahl und Tower-Übersicht lesen `MAPS` und `TOWER_TYPES` aus `src/shared/content.ts`. Das Menü sendet `menu:start` (immer `difficulty: 'normal'`). Direkt ins Spiel ohne Menü: `?map=<id>`.
 

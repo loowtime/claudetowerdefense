@@ -3,7 +3,7 @@ import './hud.css';
 
 /*
  * Spiel-HUD über dem Canvas: oben große Zahlen in den Ecken (Leben, Credits | Welle),
- * unten ein Turm-Dock mit Hotkeys und rechts unten der Welle-Button.
+ * unten ein Turm-Dock mit Hotkeys, der Tempo-Knopf (1× / 2×, Taste F) und der Welle-Button.
  * Bekommt alles per game:state und meldet Klicks als menu:selectTower / menu:startWave.
  * Der DOM wird einmal pro Partie gebaut, danach werden nur Texte und Klassen gesetzt.
  */
@@ -21,15 +21,18 @@ const SHORT: Record<string, string> = { datacenter: 'Rechenz.' };
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const TAUNT_MS = 7000;
+const SPEEDS = [1, 2]; // Tempo-Stufen, der Knopf schaltet reihum
+const fastForward = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z"/></svg>`;
 
 export class Hud {
   private towersKey = '';
   private icons: Record<string, string> = {}; // gerenderte 3D-Bilder pro Turm-ID (src/menu/icons.ts)
   private last: GameState | null = null;
   private tauntTimer = 0;
+  private speed = 1;
   private el!: {
     waveLabel: HTMLElement; lives: HTMLElement; credits: HTMLElement; wave: HTMLElement; waves: HTMLElement; left: HTMLElement;
-    taunt: HTMLElement; tauntText: HTMLElement; go: HTMLButtonElement; goText: HTMLElement; cards: HTMLButtonElement[];
+    taunt: HTMLElement; tauntText: HTMLElement; speed: HTMLButtonElement; speedText: HTMLElement; go: HTMLButtonElement; goText: HTMLElement; cards: HTMLButtonElement[];
   };
 
   constructor(
@@ -41,7 +44,11 @@ export class Hud {
       if (!btn || btn.disabled) return;
       if (btn.dataset.tower) bus.emit('menu:selectTower', { id: btn.dataset.tower });
       else if (btn.dataset.action === 'wave') bus.emit('menu:startWave');
+      else if (btn.dataset.action === 'speed') this.toggleSpeed();
       btn.blur(); // Leertaste soll danach nicht den Button erneut auslösen
+    });
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyF' && !this.root.hidden && !e.repeat && !e.metaKey && !e.ctrlKey) this.toggleSpeed();
     });
     bus.on('game:state', (s) => this.update(s));
     bus.on('game:waveStart', ({ taunt }) => this.showTaunt(taunt));
@@ -56,8 +63,22 @@ export class Hud {
     if (this.last && !this.root.hidden) this.update(this.last); // game:state kommt nur bei Änderungen
   }
 
+  private toggleSpeed() {
+    this.speed = SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length];
+    this.bus.emit('menu:speed', { speed: this.speed });
+    this.showSpeed();
+  }
+
+  private showSpeed() {
+    if (!this.el) return;
+    this.el.speedText.textContent = `${this.speed}×`;
+    this.el.speed.classList.toggle('is-fast', this.speed > 1);
+    this.el.speed.setAttribute('aria-pressed', String(this.speed > 1));
+  }
+
   private hide() {
     this.root.hidden = true;
+    this.speed = 1; // neue Partie startet im Normaltempo (die Session auch)
     this.last = null;
     this.towersKey = '';
     clearTimeout(this.tauntTimer);
@@ -90,14 +111,16 @@ export class Hud {
       <div class="hud-taunt" data-el="taunt" hidden><span class="hud-avatar">${sparkle}</span><span data-el="tauntText"></span></div>
       <div class="hud-bar">
         <nav class="hud-dock" aria-label="Türme">${cards}</nav>
+        <button class="hud-speed" data-action="speed" data-el="speed" title="Tempo umschalten (F)" aria-pressed="false">${fastForward}<span data-el="speedText"></span></button>
         <button class="hud-go" data-action="wave" data-el="go">${sparkle}<span data-el="goText"></span></button>
       </div>`;
     const q = (n: string) => this.root.querySelector<HTMLElement>(`[data-el="${n}"]`)!;
     this.el = {
       waveLabel: q('waveLabel'), lives: q('lives'), credits: q('credits'), wave: q('wave'), waves: q('waves'), left: q('left'),
-      taunt: q('taunt'), tauntText: q('tauntText'), go: q('go') as HTMLButtonElement, goText: q('goText'),
+      taunt: q('taunt'), tauntText: q('tauntText'), speed: q('speed') as HTMLButtonElement, speedText: q('speedText'), go: q('go') as HTMLButtonElement, goText: q('goText'),
       cards: [...this.root.querySelectorAll<HTMLButtonElement>('.hud-card')],
     };
+    this.showSpeed();
   }
 
   private update(s: GameState) {
