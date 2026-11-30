@@ -16,6 +16,7 @@ export class GameSession {
   private hover: Tile | null = null;
   private hudText = '';
   private taunt = '';
+  private lastCredits = NaN; // NaN: erster Frame meldet den Startwert
 
   constructor(renderer: THREE.WebGLRenderer, loader: GLTFLoader, map: MapDef, difficulty: Difficulty) {
     this.game = new Game(map, { difficulty });
@@ -45,8 +46,12 @@ export class GameSession {
       this.taunt = wave.taunt;
       bus.emit('game:waveStart', { wave: number, taunt: wave.taunt });
     });
-    ev.on('gameOver', () => bus.emit('game:over', { won: false, wave: this.game.waveNumber }));
-    ev.on('victory', () => bus.emit('game:over', { won: true, wave: this.game.waveNumber }));
+    const over = (won: boolean) => {
+      const { waveNumber: wave, creditsEarned, creditsSpent } = this.game;
+      bus.emit('game:over', { won, wave, creditsEarned, creditsSpent });
+    };
+    ev.on('gameOver', () => over(false));
+    ev.on('victory', () => over(true));
 
     // Debug-HUD, bis es eine echte Spiel-Oberfläche gibt.
     this.hud.className = 'debug-hud';
@@ -58,6 +63,7 @@ export class GameSession {
     this.view.setHover(this.hover, this.selected);
     this.view.render(this.paused ? 0 : dt);
     const g = this.game;
+    if (g.credits !== this.lastCredits) bus.emit('game:credits', { credits: (this.lastCredits = g.credits) });
     const towers = Object.entries(g.towerTypes)
       .map(([id, d], i) => `${i + 1}:${d.name}(${d.cost})${id === this.selected ? '*' : ''}`)
       .join(' ');

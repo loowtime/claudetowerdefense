@@ -7,7 +7,9 @@ export type AppEvents = {
   'game:pause': void;
   'game:resume': void;
   'game:waveStart': { wave: number; taunt: string };
-  'game:over': { won: boolean; wave: number };
+  // creditsEarned/creditsSpent: API-Credits dieser Partie, z. B. für Shop-Belohnung und Erfolge im Menü.
+  'game:over': { won: boolean; wave: number; creditsEarned: number; creditsSpent: number };
+  'game:credits': { credits: number }; // aktueller Kontostand, bei jeder Änderung (für das HUD im Menü)
 };
 
 type Args<T> = T extends void ? [] : [T];
