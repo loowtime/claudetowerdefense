@@ -9,6 +9,7 @@ import { GameView, type Tile } from './view';
 export class GameSession {
   readonly game: Game;
   paused = false;
+  private speed = 1; // Spieltempo (menu:speed): so viele Engine-Schritte pro Frame
   private readonly view: GameView;
   private readonly abort = new AbortController();
   private selected: string;
@@ -41,6 +42,7 @@ export class GameSession {
     this.offBus.push(
       bus.on('menu:selectTower', ({ id }) => this.select(id)),
       bus.on('menu:startWave', () => this.startWave()),
+      bus.on('menu:speed', ({ speed }) => (this.speed = Math.min(Math.max(1, Math.round(speed)), 4))),
     );
     addEventListener('resize', () => this.view.resize(), { signal });
 
@@ -85,9 +87,10 @@ export class GameSession {
   }
 
   frame(dt: number) {
-    if (!this.paused) this.game.update(dt);
+    // Schneller = mehrere normale Schritte statt eines großen (Geschosse und Treffer bleiben genau)
+    if (!this.paused) for (let i = 0; i < this.speed; i++) this.game.update(dt);
     this.view.setHover(this.hover, this.selected);
-    this.view.render(this.paused ? 0 : dt);
+    this.view.render(this.paused ? 0 : dt * this.speed);
     const g = this.game;
     this.syncState();
   }
