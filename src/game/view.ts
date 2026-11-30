@@ -5,12 +5,12 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { ENEMY_TYPES } from '../shared/content';
+import { ENEMY_TYPES, PROJECTILE_MODELS } from '../shared/content';
 import { AltmanView, RAM_STICKS } from './altman';
 import { ClipPlayer } from './animator';
 import { Effects } from './fx';
 import type { Effect } from '../shared/types';
-import type { Enemy, Game, Tower } from './engine';
+import type { Game, Tower } from './engine';
 
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
@@ -23,18 +23,18 @@ const TOWER_COLORS: Record<string, number> = { haiku: 0x8fb8a3, sonnet: 0xd97757
 // scale: Größe des Modells (z. B. kleine Sternchen aus dem Shuriken-Modell).
 type ProjectileKind = {
   model: string; spin: 'roll' | 'flat'; speed: number; arc: number; from: [number, number, number]; scale?: number;
-  fallback: THREE.BufferGeometry;
+  fallback: () => THREE.BufferGeometry; // Ersatzform, bis das Modell geladen ist (pro Partie neu, weil dispose() sie freigibt)
 };
 // Türme, die schweben (Höhe in Tiles); das Spiel bewegt sie, damit es auch während Angriffs-Clips bleibt.
 const HOVER: Record<string, number> = { fable: 0.16 };
 const HAND: [number, number, number] = [0, 0.42, 0.35]; // vor dem Clawd (vgl. socket_muzzle)
 const PROJECTILES: Record<string, ProjectileKind> = {
-  dart: { model: 'assets/fx/dart.glb', spin: 'roll', speed: 18, arc: 0.25, from: HAND, fallback: new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2) },
-  shuriken: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 25, arc: 0.15, from: HAND, fallback: new THREE.OctahedronGeometry(0.2, 0).scale(1, 0.15, 1) },
+  dart: { model: PROJECTILE_MODELS.dart, spin: 'roll', speed: 18, arc: 0.25, from: HAND, fallback: () => new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2) },
+  shuriken: { model: PROJECTILE_MODELS.shuriken, spin: 'flat', speed: 25, arc: 0.15, from: HAND, fallback: () => new THREE.OctahedronGeometry(0.2, 0).scale(1, 0.15, 1) },
   // Bombe kommt aus der Mündung des Mörsers auf der rechten Schulter (Maße aus scripts/assets/clawd.ts) und fliegt hoch.
-  bomb: { model: 'assets/fx/bomb.glb', spin: 'roll', speed: 7, arc: 0.9, from: [-0.47, 0.88, 0.05], fallback: new THREE.SphereGeometry(0.17, 16, 12) },
+  bomb: { model: PROJECTILE_MODELS.bomb, spin: 'roll', speed: 7, arc: 0.9, from: [-0.47, 0.88, 0.05], fallback: () => new THREE.SphereGeometry(0.17, 16, 12) },
   // Fable: Salve aus kleinen, fast gerade fliegenden Sternchen (Shuriken-Modell, halb so groß), Abwurf auf Schwebehöhe.
-  star: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 30, arc: 0.06, from: [0, 0.42 + HOVER.fable, 0.4], scale: 0.5, fallback: new THREE.OctahedronGeometry(0.1, 0).scale(1, 0.15, 1) },
+  star: { model: PROJECTILE_MODELS.shuriken, spin: 'flat', speed: 30, arc: 0.06, from: [0, 0.42 + HOVER.fable, 0.4], scale: 0.5, fallback: () => new THREE.OctahedronGeometry(0.1, 0).scale(1, 0.15, 1) },
 };
 const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken', opus: 'bomb', fable: 'star' };
 const SPLASH_RADIUS = 1; // wie in der Engine: so groß wird die Explosion
@@ -165,7 +165,7 @@ export class GameView {
     this.shotTmp.rotation.order = 'YXZ'; // erst Drehen um die eigene Achse, dann Neigen, dann Richtung
     for (const [name, kind] of Object.entries(PROJECTILES)) {
       const mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(
-        kind.fallback, new THREE.MeshStandardMaterial({ flatShading: true }), MAX_SHOTS,
+        kind.fallback(), new THREE.MeshStandardMaterial({ flatShading: true }), MAX_SHOTS,
       );
       mesh.count = 0;
       mesh.frustumCulled = false;
@@ -176,7 +176,9 @@ export class GameView {
         let first: THREE.Mesh | undefined;
         gltf.scene.traverse((o) => { if (!first && (o as THREE.Mesh).isMesh) first = o as THREE.Mesh; });
         if (first && !this.disposed) {
-          mesh.geometry = first.geometry; // Ersatzform nicht freigeben: sie ist modulweit geteilt
+          mesh.geometry.dispose(); // Ersatzform gehört nur dieser Partie
+          (mesh.material as THREE.Material).dispose();
+          mesh.geometry = first.geometry;
           mesh.material = first.material;
         }
       }, () => {});
@@ -273,8 +275,8 @@ export class GameView {
     for (const t of this.game.towers) {
       let v = this.towerObjects.get(t.id);
       if (!v) v = this.addTower(t);
-      // Blick zum Gegner, den der Turm gerade beschießt (gleiche Wahl wie in der Engine), sonst zum Pfad.
-      const target = this.targetOf(t);
+      // Blick zum Gegner, auf den der Turm laut Engine zielt, sonst zum Pfad.
+      const target = t.target && t.target.hp > 0 && !t.target.leaked ? t.target : null;
       const goal = target ? Math.atan2(target.x - t.x, target.y - t.y) : v.restFacing;
       v.facing += wrapAngle(goal - v.facing) * (dt > 0 ? turn : 0);
       v.obj.rotation.y = v.facing;
@@ -333,14 +335,6 @@ export class GameView {
       }
     }
     return Math.atan2(bx - t.x, by - t.y);
-  }
-
-  private targetOf(t: Tower): Enemy | null {
-    let target: Enemy | null = null;
-    for (const e of this.game.enemies) {
-      if (e.hp > 0 && !e.leaked && Math.hypot(e.x - t.x, e.y - t.y) <= t.def.range && (!target || e.d > target.d)) target = e;
-    }
-    return target;
   }
 
   // Jedes sichtbare Mesh des Modells wird ein eigenes InstancedMesh; "hide" blendet Teile (z. B. RAM-Riegel) aus.

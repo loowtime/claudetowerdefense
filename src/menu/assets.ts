@@ -2,16 +2,17 @@
 // einen echten Fortschritt zeigt und das Spiel danach aus dem Browser-Cache startet.
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ENEMY_TYPES, MAPS, TOWER_TYPES } from '../shared/content';
+import { ENEMY_TYPES, MAPS, PROJECTILE_MODELS, TOWER_TYPES } from '../shared/content';
 
 export const TOWER_MODEL_URL = 'assets/towers/clawd.glb';
 
-/** Alle Modellpfade aus content.ts und den Maps, ohne Doppelte. */
+/** Alle Modellpfade aus content.ts (Türme, Gegner, Geschosse) und den Maps, ohne Doppelte. */
 export function modelUrls(): string[] {
   const urls = [
     ...Object.values(TOWER_TYPES).map((t) => t.model),
     ...Object.values(ENEMY_TYPES).map((e) => e.model),
     ...Object.values(MAPS).map((m) => m.model),
+    ...Object.values(PROJECTILE_MODELS),
   ].filter((u): u is string => !!u && u.startsWith('assets/'));
   return [...new Set(urls)];
 }

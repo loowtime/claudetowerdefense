@@ -27,13 +27,15 @@ export type Phase = 'build' | 'loading' | 'wave' | 'over' | 'won';
 
 interface Path { pts: { x: number; y: number }[]; lens: number[]; total: number }
 
-export interface Tower { id: number; type: string; def: TowerDef; c: number; r: number; x: number; y: number; cooldown: number }
+// target: Gegner, auf den der Turm gerade zielt (auch zwischen zwei Schüssen); die Ansicht dreht den Turm dorthin.
+export interface Tower { id: number; type: string; def: TowerDef; c: number; r: number; x: number; y: number; cooldown: number; target: Enemy | null }
 export interface Enemy extends EnemyDef {
   id: number; type: string; maxHp: number; path: Path; d: number; x: number; y: number; slowUntil: number; leaked: boolean;
+  incoming: number; // Schaden, der schon auf diesen Gegner zufliegt (damit Türme keine Geschosse an sichere Treffer verschwenden)
 }
 // Ein fliegender Dart: startet am Turm, folgt dem Ziel und trifft erst beim Ankommen.
 // x/y = aktuelle Position, tx/ty = Zielpunkt (bleibt stehen, wenn das Ziel vorher stirbt), flown = schon geflogene Strecke.
-export interface Shot { from: Tower; target: Enemy; x: number; y: number; tx: number; ty: number; flown: number; effect: Effect }
+export interface Shot { from: Tower; target: Enemy; x: number; y: number; tx: number; ty: number; flown: number; effect: Effect; damage: number }
 
 export type GameEvents = {
   towerPlaced: Tower;
@@ -196,7 +198,7 @@ export class Game {
     if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r, def) || this.credits < def.cost) return null;
     this.credits -= def.cost;
     this.creditsSpent += def.cost;
-    const tower = { id: this.nextId++, type: typeId, def, c, r, x: c + 0.5, y: r + 0.5, cooldown: 0 };
+    const tower: Tower = { id: this.nextId++, type: typeId, def, c, r, x: c + 0.5, y: r + 0.5, cooldown: 0, target: null };
     this.towers.push(tower);
     this.events.emit('towerPlaced', tower);
     return tower;
@@ -268,14 +270,20 @@ export class Game {
     for (const t of this.towers) {
       if (!t.def.damage) continue; // z. B. Rechenzentrum: schießt nicht
       t.cooldown -= dt;
-      if (t.cooldown > 0) continue;
+      // Ziel = am weitesten gekommener Gegner in Reichweite, der nicht schon durch fliegende Geschosse erledigt ist.
+      // Sind alle erledigt, zielt der Turm trotzdem auf den vordersten (nur fürs Drehen), schießt aber nicht.
       let target: Enemy | null = null;
+      let aim: Enemy | null = null;
       for (const e of this.enemies) {
-        if (e.hp > 0 && !e.leaked && Math.hypot(e.x - t.x, e.y - t.y) <= t.def.range && (!target || e.d > target.d)) target = e;
+        if (e.hp <= 0 || e.leaked || Math.hypot(e.x - t.x, e.y - t.y) > t.def.range) continue;
+        if (!aim || e.d > aim.d) aim = e;
+        if (e.hp - e.incoming > 0 && (!target || e.d > target.d)) target = e;
       }
-      if (!target) continue;
+      t.target = target ?? aim;
+      if (t.cooldown > 0 || !target) continue;
       t.cooldown = 1 / t.def.fireRate;
-      this.shots.push({ from: t, target, x: t.x, y: t.y, tx: target.x, ty: target.y, flown: 0, effect: t.def.effect });
+      target.incoming += t.def.damage;
+      this.shots.push({ from: t, target, x: t.x, y: t.y, tx: target.x, ty: target.y, flown: 0, effect: t.def.effect, damage: t.def.damage });
       this.events.emit('towerFired', { tower: t, target });
     }
 
@@ -285,6 +293,7 @@ export class Game {
       if (s.target.hp > 0 && !s.target.leaked) [s.tx, s.ty] = [s.target.x, s.target.y];
       const dist = Math.hypot(s.tx - s.x, s.ty - s.y);
       if (dist <= step) {
+        s.target.incoming -= s.damage;
         this.hit(s.from, s.target, s.tx, s.ty);
         this.events.emit('shotHit', { tower: s.from, x: s.tx, y: s.ty, effect: s.effect });
         return false;
@@ -327,7 +336,7 @@ export class Game {
 
   private spawn(type: string, def: EnemyDef, path: Path, d: number): Enemy {
     const hp = def.hp * this.hpFactor;
-    return { ...def, type, id: this.nextId++, hp, maxHp: hp, path, d, slowUntil: 0, leaked: false, ...pointAt(path, d) };
+    return { ...def, type, id: this.nextId++, hp, maxHp: hp, path, d, slowUntil: 0, leaked: false, incoming: 0, ...pointAt(path, d) };
   }
 
   // Treffer bei (x, y). Ein Einzelziel, das schon tot oder durch ist, bekommt nichts mehr ab.
