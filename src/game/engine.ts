@@ -8,6 +8,7 @@ const SPAWN_INTERVAL = 0.8;
 const SLOW_FACTOR = 0.5;
 const SLOW_TIME = 2;
 const SPLASH_RADIUS = 1;
+const DART_SPEED = 7; // Tiles pro Sekunde
 const DIFFICULTY_HP: Record<Difficulty, number> = { easy: 0.7, normal: 1, hard: 1.4 };
 
 type Loose = Record<string, unknown>;
@@ -30,7 +31,9 @@ export interface Tower { id: number; type: string; def: TowerDef; c: number; r: 
 export interface Enemy extends EnemyDef {
   id: number; type: string; maxHp: number; path: Path; d: number; x: number; y: number; slowUntil: number; leaked: boolean;
 }
-export interface Shot { from: Tower; x: number; y: number; effect: Effect; until: number }
+// Ein fliegender Dart: startet am Turm, folgt dem Ziel und trifft erst beim Ankommen.
+// x/y = aktuelle Position, tx/ty = Zielpunkt (bleibt stehen, wenn das Ziel vorher stirbt), flown = schon geflogene Strecke.
+export interface Shot { from: Tower; target: Enemy; x: number; y: number; tx: number; ty: number; flown: number; effect: Effect }
 
 export type GameEvents = {
   towerPlaced: Tower;
@@ -164,9 +167,17 @@ export class Game {
     return this.towers.find((t) => t.c === c && t.r === r);
   }
 
+  // Gebaut wird nur direkt neben dem Pfad (auch diagonal), nie auf ihm.
   canBuild(c: number, r: number) {
     return c >= 0 && r >= 0 && c < this.cols && r < this.rows &&
-      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r);
+      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r) && this.nextToPath(c, r);
+  }
+
+  nextToPath(c: number, r: number) {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) if ((dc || dr) && this.pathTiles.has(key(c + dc, r + dr))) return true;
+    }
+    return false;
   }
 
   placeTower(typeId: string, c: number, r: number): Tower | null {
@@ -252,9 +263,23 @@ export class Game {
       }
       if (!target) continue;
       t.cooldown = 1 / t.def.fireRate;
-      this.hit(t, target);
-      this.shots.push({ from: t, x: target.x, y: target.y, effect: t.def.effect, until: this.time + 0.1 });
+      this.shots.push({ from: t, target, x: t.x, y: t.y, tx: target.x, ty: target.y, flown: 0, effect: t.def.effect });
     }
+
+    // Darts fliegen zum Ziel; Schaden gibt es erst beim Ankommen.
+    const step = DART_SPEED * dt;
+    this.shots = this.shots.filter((s) => {
+      if (s.target.hp > 0 && !s.target.leaked) [s.tx, s.ty] = [s.target.x, s.target.y];
+      const dist = Math.hypot(s.tx - s.x, s.ty - s.y);
+      if (dist <= step) {
+        this.hit(s.from, s.target, s.tx, s.ty);
+        return false;
+      }
+      s.x += ((s.tx - s.x) / dist) * step;
+      s.y += ((s.ty - s.y) / dist) * step;
+      s.flown += step;
+      return true;
+    });
 
     this.enemies = this.enemies.filter((e) => {
       if (e.leaked) return false;
@@ -263,7 +288,6 @@ export class Game {
       this.events.emit('enemyKilled', e);
       return false;
     });
-    this.shots = this.shots.filter((s) => s.until > this.time);
 
     if (this.lives <= 0) {
       this.lives = 0;
@@ -276,11 +300,13 @@ export class Game {
     }
   }
 
-  private hit(tower: Tower, target: Enemy) {
+  // Treffer bei (x, y). Ein Einzelziel, das schon tot oder durch ist, bekommt nichts mehr ab.
+  private hit(tower: Tower, target: Enemy, x: number, y: number) {
     const { damage, effect } = tower.def;
+    const alive = (e: Enemy) => e.hp > 0 && !e.leaked;
     const victims = effect === 'splash'
-      ? this.enemies.filter((e) => e.hp > 0 && !e.leaked && Math.hypot(e.x - target.x, e.y - target.y) <= SPLASH_RADIUS)
-      : [target];
+      ? this.enemies.filter((e) => alive(e) && Math.hypot(e.x - x, e.y - y) <= SPLASH_RADIUS)
+      : alive(target) ? [target] : [];
     for (const e of victims) {
       e.hp -= damage;
       if (effect === 'slow') e.slowUntil = this.time + SLOW_TIME;

@@ -18,6 +18,19 @@ describe('Engine', () => {
     expect(game.money).toBe(110);
     expect(game.placeTower('haiku', 5, 3)).toBeNull(); // besetzt
     expect(game.placeTower('opus', 6, 3)).toBeNull(); // zu teuer
+    expect(game.placeTower('haiku', 8, 4)).toBeNull(); // nicht neben dem Pfad
+    expect(game.placeTower('haiku', 5, 1)).not.toBeNull(); // nur diagonal neben dem Pfad (Ecke)
+  });
+
+  test('Darts fliegen erst zum Ziel, dann gibt es Schaden', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: bugs(1) });
+    game.placeTower('haiku', 3, 3);
+    await game.startWave();
+    while (!game.shots.length && game.time < 20) game.update(1 / 60);
+    const enemy = game.shots[0].target;
+    expect(enemy.hp).toBe(enemy.maxHp); // Dart ist unterwegs, noch kein Schaden
+    run(game, 0.5);
+    expect(enemy.hp).toBeLessThan(enemy.maxHp);
   });
 
   test('Gegner ohne Türme laufen durch, bis Game Over', async () => {
@@ -60,7 +73,7 @@ describe('Engine', () => {
   test('Map mit festen Wellen und zwei Pfaden ist gewinnbar', async () => {
     const game = new Game(MAPS.twopaths);
     game.addTowerType('nuke', NUKE);
-    game.placeTower('nuke', 4, 4);
+    game.placeTower('nuke', 2, 2);
     for (let w = 0; w < 3; w++) {
       await game.startWave();
       run(game, 40);

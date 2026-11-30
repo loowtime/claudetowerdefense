@@ -12,7 +12,13 @@ import type { Enemy, Game, Tower } from './engine';
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
 const COLORS = { bg: 0x14161c, ground: 0x2f5d3a, path: 0xc9b27c, blocked: 0x444444 };
-const TOWER_COLORS: Record<string, number> = { haiku: 0x9ebc6a, sonnet: 0x6a9bcc, opus: 0xd97757 };
+// Modellfarben aus CLAUDE.md (gleich wie MODEL_COLORS im Menü): Platzhalter-Türme und Dart-Federn.
+const TOWER_COLORS: Record<string, number> = { haiku: 0x8fb8a3, sonnet: 0xd97757, opus: 0xe2b04f, fable: 0xb8a7ff };
+const DART_MODEL = 'assets/fx/dart.glb';
+const DART_FROM = { forward: 0.35, height: 0.42 }; // Abwurfpunkt vor dem Clawd (vgl. socket_muzzle)
+const DART_TO_HEIGHT = 0.3; // Höhe der Gegner
+const DART_ARC = 0.25; // Höhe des Bogens in Tiles
+const DART_SPIN = 18; // Drehung um die eigene Achse, rad/s
 const EFFECT_COLORS: Record<Effect, number> = { none: 0xffffff, slow: 0x7fd4ff, splash: 0xe8873a };
 const ENEMY_COLORS: Record<string, number> = { bug: 0xc0392b, hallucination: 0x9b59b6, injection: 0x5d6d7e };
 
@@ -61,7 +67,8 @@ export class GameView {
   private readonly offEvents: (() => void)[] = [];
   private clock = 0;
   private readonly enemyMeshes = new Map<string, THREE.InstancedMesh>();
-  private readonly shots: THREE.LineSegments;
+  private readonly darts: THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
+  private readonly dartTmp = new THREE.Object3D();
   private readonly hoverTile: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private readonly rangeRing: THREE.Mesh;
   private readonly raycaster = new THREE.Raycaster();
@@ -137,13 +144,28 @@ export class GameView {
       }
     }
 
-    // Schüsse: ein Liniensegment-Puffer für alle.
-    const shotGeometry = new THREE.BufferGeometry();
-    shotGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_SHOTS * 6), 3));
-    shotGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_SHOTS * 6), 3));
-    this.shots = new THREE.LineSegments(shotGeometry, new THREE.LineBasicMaterial({ vertexColors: true }));
-    this.shots.frustumCulled = false;
-    this.scene.add(this.shots);
+    // Darts: ein InstancedMesh für alle (Pool fester Größe). Bis das Modell geladen ist, ein schlichter Kegel.
+    this.darts = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(
+      new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2),
+      new THREE.MeshStandardMaterial({ flatShading: true }),
+      MAX_SHOTS,
+    );
+    this.darts.count = 0;
+    this.darts.frustumCulled = false;
+    this.darts.setColorAt(0, this.color.set(0xffffff));
+    this.dartTmp.rotation.order = 'YXZ'; // erst Drehen um die Achse, dann Neigen, dann Richtung
+    this.scene.add(this.darts);
+    loadModel(loader, DART_MODEL)
+      .then((model) => {
+        let first: THREE.Mesh | undefined;
+        model.scene.traverse((o) => { if (!first && (o as THREE.Mesh).isMesh) first = o as THREE.Mesh; });
+        if (first && !this.disposed) {
+          this.darts.geometry.dispose();
+          this.darts.geometry = first.geometry;
+          this.darts.material = first.material;
+        }
+      })
+      .catch((err) => console.warn('Dart-Modell nicht geladen:', err));
 
     this.hoverTile = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45 }));
     this.rangeRing = new THREE.Mesh(
@@ -306,21 +328,30 @@ export class GameView {
     }
   }
 
+  // Darts fliegen vom Clawd zum Gegner: Position aus der Engine, dazu Bogen, Neigung und Drall.
   private syncShots() {
-    const geo = this.shots.geometry;
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    const col = geo.getAttribute('color') as THREE.BufferAttribute;
-    const n = Math.min(this.game.shots.length, MAX_SHOTS);
+    const shots = this.game.shots;
+    const n = Math.min(shots.length, MAX_SHOTS);
+    const o = this.dartTmp;
     for (let i = 0; i < n; i++) {
-      const s = this.game.shots[i];
-      pos.setXYZ(i * 2, s.from.x, 0.8, s.from.y);
-      pos.setXYZ(i * 2 + 1, s.x, 0.3, s.y);
-      this.color.set(EFFECT_COLORS[s.effect]);
-      col.setXYZ(i * 2, this.color.r, this.color.g, this.color.b);
-      col.setXYZ(i * 2 + 1, this.color.r, this.color.g, this.color.b);
+      const s = shots[i];
+      const left = Math.hypot(s.tx - s.x, s.ty - s.y);
+      const total = s.flown + left || 1;
+      const p = s.flown / total;
+      // Abwurfpunkt liegt vor dem Turm in Blickrichtung; der Versatz schrumpft bis zum Ziel auf 0.
+      const facing = this.towerObjects.get(s.from.id)?.facing ?? 0;
+      const off = DART_FROM.forward * (1 - p);
+      o.position.set(s.x + Math.sin(facing) * off, 0, s.y + Math.cos(facing) * off);
+      o.position.y = DART_FROM.height + (DART_TO_HEIGHT - DART_FROM.height) * p + DART_ARC * Math.sin(Math.PI * p);
+      const slope = ((DART_TO_HEIGHT - DART_FROM.height) + DART_ARC * Math.PI * Math.cos(Math.PI * p)) / total;
+      o.rotation.set(-Math.atan(slope), Math.atan2(s.tx - s.x, s.ty - s.y), this.clock * DART_SPIN + i);
+      o.updateMatrix();
+      this.darts.setMatrixAt(i, o.matrix);
+      this.darts.setColorAt(i, this.color.set(TOWER_COLORS[s.from.type] ?? EFFECT_COLORS[s.effect]));
     }
-    geo.setDrawRange(0, n * 2);
-    pos.needsUpdate = col.needsUpdate = true;
+    this.darts.count = n;
+    this.darts.instanceMatrix.needsUpdate = true;
+    if (this.darts.instanceColor) this.darts.instanceColor.needsUpdate = true;
   }
 
   // Gibt alle GPU-Ressourcen dieser Szene frei (beim Verlassen der Map).
