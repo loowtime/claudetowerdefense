@@ -2,7 +2,7 @@
 import type { EnemyDef, MapDef, TowerDef } from './types';
 
 export const TOWER_TYPES: Record<string, TowerDef> = {
-  haiku: { name: 'Haiku', damage: 6, range: 2.5, fireRate: 4, effect: 'none', cost: 40 },
+  haiku: { name: 'Haiku', damage: 6, range: 2.5, fireRate: 4, effect: 'none', cost: 40, model: 'assets/towers/clawd.glb' },
   sonnet: { name: 'Sonnet', damage: 12, range: 3, fireRate: 1.5, effect: 'slow', cost: 80 },
   opus: { name: 'Opus', damage: 45, range: 3.5, fireRate: 0.6, effect: 'splash', cost: 150 },
 };

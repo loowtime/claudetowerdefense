@@ -1,0 +1,114 @@
+// Erzeugt das Basis-Clawd-Modell (public/assets/towers/clawd.glb) aus Code: Voxel-Look, ein Material, Clips "idle" + "attack".
+// Ausführen: npm run assets:clawd
+// Aufbau (Ursprung unten mittig, Blick nach +Z, 1 Tile = 1 Einheit):
+//   clawd
+//   ├─ leg_1 … leg_4
+//   └─ body (Drehpunkt unten, wird für Wippen/Stauchen animiert)
+//      ├─ torso, eye_L, eye_R, arm_L, arm_R
+//      └─ socket_head, socket_back, socket_hand_R, socket_muzzle (leere Andockpunkte für Accessoires/Projektile)
+import { mkdirSync, writeFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const OUT = 'public/assets/towers/clawd.glb';
+const U = 0.08; // 1 Pixel des Sprites = 0.08 Einheiten → Clawd ist ca. 0.96 breit (mit Armen) und 0.64 hoch
+const ORANGE = 0xd97757; // gleiche Farbe wie TOWER_COLORS.opus / Claude-Orange
+const BLACK = 0x1a1a1a;
+
+// Ein Material für alles; die Farbe steckt in den Vertex-Farben.
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, flatShading: true });
+
+// Quader von (x0, y0, z0) bis (x1, y1, z1) in Sprite-Pixeln, relativ zum Drehpunkt (px, py, pz) des Knotens.
+function box(name: string, color: number, [x0, y0, z0, x1, y1, z1]: number[], pivot = [0, 0, 0]) {
+  const geo = new THREE.BoxGeometry((x1 - x0) * U, (y1 - y0) * U, (z1 - z0) * U);
+  geo.translate(((x0 + x1) / 2 - pivot[0]) * U, ((y0 + y1) / 2 - pivot[1]) * U, ((z0 + z1) / 2 - pivot[2]) * U);
+  const c = new THREE.Color(color);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = name;
+  mesh.position.set(pivot[0] * U, pivot[1] * U, pivot[2] * U);
+  return mesh;
+}
+
+function socket(name: string, x: number, y: number, z: number) {
+  const o = new THREE.Object3D();
+  o.name = name;
+  o.position.set(x * U, y * U, z * U);
+  return o;
+}
+
+const root = new THREE.Group();
+root.name = 'clawd';
+
+// Vier Stummelbeine (y 0–2), darüber der Körper.
+[-3.5, -1.5, 1.5, 3.5].forEach((x, i) => root.add(box(`leg_${i + 1}`, ORANGE, [x - 0.5, 0, -1.5, x + 0.5, 2, 1.5])));
+
+const BODY_Y = 2 * U;
+const body = new THREE.Group();
+body.name = 'body';
+body.position.y = BODY_Y;
+root.add(body);
+
+body.add(
+  box('torso', ORANGE, [-4.5, 0, -3, 4.5, 6, 3]),
+  // Augen: Drehpunkt in der Augenmitte, damit Blinzeln (scale.y) um die Mitte staucht.
+  box('eye_L', BLACK, [1.5, 3, 3, 2.5, 5, 3.25], [2, 4, 3.1]),
+  box('eye_R', BLACK, [-2.5, 3, 3, -1.5, 5, 3.25], [-2, 4, 3.1]),
+  // Arme: Drehpunkt an der Schulter. Clawd schaut nach +Z, also ist sein linker Arm bei +X.
+  box('arm_L', ORANGE, [4.5, 2, -1, 6, 4, 1], [4.5, 3, 0]),
+  box('arm_R', ORANGE, [-6, 2, -1, -4.5, 4, 1], [-4.5, 3, 0]),
+  socket('socket_head', 0, 6, 0),
+  socket('socket_back', 0, 4, -3),
+  socket('socket_hand_R', -6, 3, 0),
+  socket('socket_muzzle', 0, 4, 3.5),
+);
+
+// ---------- Animationen ----------
+const rad = THREE.MathUtils.degToRad;
+const q = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z))).toArray();
+const vec = (name: string, prop: 'position' | 'scale', times: number[], values: number[][]) =>
+  new THREE.VectorKeyframeTrack(`${name}.${prop}`, times, values.flat());
+const rot = (name: string, times: number[], eulers: number[][]) =>
+  new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, eulers.flatMap(([x, y, z]) => q(x, y, z)));
+
+// idle (2 s, Loop): leichtes Atmen, Arme wippen, einmal blinzeln.
+const blink = vec('eye_L', 'scale', [0, 1.7, 1.78, 1.86, 2], [[1, 1, 1], [1, 1, 1], [1, 0.1, 1], [1, 1, 1], [1, 1, 1]]);
+const idle = new THREE.AnimationClip('idle', 2, [
+  vec('body', 'scale', [0, 1, 2], [[1, 1, 1], [1.03, 0.95, 1.03], [1, 1, 1]]),
+  rot('arm_L', [0, 1, 2], [[0, 0, 0], [0, 0, 12], [0, 0, 0]]),
+  rot('arm_R', [0, 1, 2], [[0, 0, 0], [0, 0, -12], [0, 0, 0]]),
+  blink,
+  vec('eye_R', 'scale', Array.from(blink.times), [[1, 1, 1], [1, 1, 1], [1, 0.1, 1], [1, 1, 1], [1, 1, 1]]),
+]);
+
+// attack (0.35 s, einmalig): ausholen (zurück + stauchen), nach vorn schnellen, Arme nach vorn, zurück in Ruhe.
+const T = [0, 0.08, 0.15, 0.35];
+const attack = new THREE.AnimationClip('attack', 0.35, [
+  vec('body', 'position', T, [[0, BODY_Y, 0], [0, BODY_Y, -0.06], [0, BODY_Y, 0.08], [0, BODY_Y, 0]]),
+  vec('body', 'scale', T, [[1, 1, 1], [1.06, 0.9, 1.06], [0.95, 1.08, 0.95], [1, 1, 1]]),
+  rot('arm_L', T, [[0, 0, 0], [0, 20, 0], [0, -40, 0], [0, 0, 0]]),
+  rot('arm_R', T, [[0, 0, 0], [0, -20, 0], [0, 40, 0], [0, 0, 0]]),
+  vec('eye_L', 'scale', T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
+  vec('eye_R', 'scale', T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
+]);
+
+// ---------- Export ----------
+// GLTFExporter nutzt FileReader aus dem Browser; in Node reicht dieser kleine Ersatz.
+class NodeFileReader {
+  result: ArrayBuffer | null = null;
+  onloadend: (() => void) | null = null;
+  readAsArrayBuffer(blob: Blob) {
+    blob.arrayBuffer().then((buf) => { this.result = buf; this.onloadend?.(); });
+  }
+}
+(globalThis as any).FileReader = NodeFileReader;
+
+const scene = new THREE.Scene();
+scene.add(root);
+const glb = (await new GLTFExporter().parseAsync(scene, { binary: true, animations: [idle, attack] })) as ArrayBuffer;
+mkdirSync('public/assets/towers', { recursive: true });
+writeFileSync(OUT, Buffer.from(glb));
+
+let tris = 0;
+root.traverse((o) => { if ((o as THREE.Mesh).isMesh) tris += ((o as THREE.Mesh).geometry.index?.count ?? 0) / 3; });
+console.log(`${OUT}: ${(glb.byteLength / 1024).toFixed(1)} KB, ${tris} Dreiecke, Clips: idle, attack`);
