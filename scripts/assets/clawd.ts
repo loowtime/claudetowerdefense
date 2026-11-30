@@ -14,8 +14,9 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 const OUT = 'public/assets/towers/clawd.glb';
 const U = 0.08; // 1 Pixel des Sprites = 0.08 Einheiten → Clawd ist ca. 0.96 breit (mit Armen) und 0.64 hoch
-const ORANGE = 0xd97757; // gleiche Farbe wie TOWER_COLORS.opus / Claude-Orange
+const ORANGE = 0xd97757; // Claude-Orange, zugleich Modellfarbe von Sonnet (CLAUDE.md)
 const BLACK = 0x1a1a1a;
+const NINJA = 0x2a2420; // Stoff von Stirnband und Maske
 
 // Ein Material für alles; die Farbe steckt in den Vertex-Farben.
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, flatShading: true });
@@ -65,6 +66,43 @@ body.add(
   socket('socket_muzzle', 0, 4, 3.5),
 );
 
+// ---------- Accessoires ----------
+// Jeder Turm-Typ bekommt ein Kind-Objekt acc_<turm-id>; das Spiel blendet alle anderen aus (siehe src/game/README.md).
+// Sie hängen am Körper, damit sie Wippen, Springen und Stauchen mitmachen.
+
+// Claude-Sternchen ✳ als vier gekreuzte Leisten in der XY-Ebene (zeigt nach vorn), Mitte bei (x, y, z) in Pixeln.
+function star(name: string, color: number, x: number, y: number, z: number, size: number) {
+  const g = new THREE.Group();
+  g.name = name;
+  g.position.set(x * U, y * U, z * U);
+  for (let i = 0; i < 4; i++) {
+    const ray = box(`${name}_${i}`, color, [-size / 2, -0.15, 0, size / 2, 0.15, 0.2]);
+    ray.rotation.z = (i * Math.PI) / 4;
+    g.add(ray);
+  }
+  return g;
+}
+
+// Sonnet = Ninja: Stirnband mit wehenden Enden und ✳ vorn, Maske über der unteren Gesichtshälfte (Augen bleiben frei).
+const sonnet = new THREE.Group();
+sonnet.name = 'acc_sonnet';
+sonnet.add(
+  box('headband', NINJA, [-4.65, 5.05, -3.15, 4.65, 5.8, 3.15]),
+  box('knot', NINJA, [-0.6, 4.9, -3.6, 0.6, 5.95, -3.15]),
+  box('mask', NINJA, [-4.65, 0.8, 2.9, 4.65, 2.6, 3.2]),
+  box('mask_L', NINJA, [4.5, 0.8, 0, 4.65, 2.6, 3.2]),
+  box('mask_R', NINJA, [-4.65, 0.8, 0, -4.5, 2.6, 3.2]),
+  star('emblem', ORANGE, 0, 5.42, 3.15, 1.7),
+);
+// Bandenden: Drehpunkt am Knoten, damit sie in "idle" wehen können.
+for (const [name, side] of [['tail_L', 1], ['tail_R', -1]] as const) {
+  const tail = box(name, NINJA, [0, -0.3, -2.6, 0.5, 0.3, 0], [0, 0, 0]);
+  tail.position.set(side * 0.3 * U, 5.42 * U, -3.6 * U);
+  tail.rotation.set(-0.5, side * 0.35, 0);
+  sonnet.add(tail);
+}
+body.add(sonnet);
+
 // ---------- Animationen ----------
 const rad = THREE.MathUtils.degToRad;
 const q = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z))).toArray();
@@ -79,6 +117,8 @@ const idle = new THREE.AnimationClip('idle', 2, [
   vec('body', 'scale', [0, 1, 2], [[1, 1, 1], [1.03, 0.95, 1.03], [1, 1, 1]]),
   rot('arm_L', [0, 1, 2], [[0, 0, 0], [0, 0, 12], [0, 0, 0]]),
   rot('arm_R', [0, 1, 2], [[0, 0, 0], [0, 0, -12], [0, 0, 0]]),
+  rot('tail_L', [0, 0.5, 1, 1.5, 2], [[-29, 20, 0], [-15, 32, 0], [-29, 20, 0], [-38, 10, 0], [-29, 20, 0]]),
+  rot('tail_R', [0, 0.5, 1, 1.5, 2], [[-29, -20, 0], [-38, -10, 0], [-29, -20, 0], [-15, -32, 0], [-29, -20, 0]]),
   blink,
   vec('eye_R', 'scale', Array.from(blink.times), [[1, 1, 1], [1, 1, 1], [1, 0.1, 1], [1, 1, 1], [1, 1, 1]]),
 ]);

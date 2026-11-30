@@ -1,11 +1,13 @@
-// Vorschau für ein GLB mit Animationen: npm run dev → http://localhost:5173/scripts/assets/viewer.html?model=assets/towers/clawd.glb
+// Vorschau für ein GLB mit Animationen: npm run dev → http://localhost:5173/scripts/assets/viewer.html?model=assets/towers/clawd.glb&tower=sonnet
 // Gleiches Licht wie im Spiel (view.ts), drehbar mit der Maus. Knöpfe: idle/alert als Loop, alle anderen Clips einmalig.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ClipPlayer } from '../../src/game/animator';
 
-const url = new URLSearchParams(location.search).get('model') ?? 'assets/towers/clawd.glb';
+const params = new URLSearchParams(location.search);
+const url = params.get('model') ?? 'assets/towers/clawd.glb';
+const tower = params.get('tower') ?? 'haiku'; // zeigt nur acc_<tower>, wie im Spiel
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
@@ -24,6 +26,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.32, 0);
 
 const gltf = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + url);
+gltf.scene.traverse((o) => { if (o.name.startsWith('acc_')) o.visible = o.name === `acc_${tower}`; });
 scene.add(gltf.scene);
 let tris = 0;
 gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) tris += ((o as THREE.Mesh).geometry.index?.count ?? 0) / 3; });

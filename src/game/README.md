@@ -34,7 +34,9 @@ Ohne Modelle wird mit Platzhaltern gespielt: Zylinder für Türme, Kugeln für G
 
 Es gelten die Vorgaben aus `docs/asset-plan.md` (Y-up, 1 Einheit = 1 Kachel, Pivot unten mittig, Blick nach +Z). Die Engine nutzt davon:
 
-- **Türme** (`model` in `TOWER_TYPES` oder in der Map): Alle Türme dürfen dasselbe GLB nutzen (`assets/towers/clawd.glb`). Sichtbar ist nur das Kind-Objekt `acc_<turm-id>` (z. B. `acc_sonnet`); alle anderen `acc_*` werden ausgeblendet. Die Clips `idle` (Schleife) und `attack` (bei jedem Schuss) werden automatisch abgespielt. Der Turm dreht sich zum Ziel. Türme mit Rig werden per `SkeletonUtils.clone()` kopiert.
+- **Türme** (`model` in `TOWER_TYPES` oder in der Map): Alle Türme dürfen dasselbe GLB nutzen (`assets/towers/clawd.glb`). Sichtbar ist nur das Kind-Objekt `acc_<turm-id>` (z. B. `acc_sonnet`); alle anderen `acc_*` werden ausgeblendet. Die Clips `idle` (Schleife) und `attack` (bei jedem Schuss) werden automatisch abgespielt. Der Turm dreht sich zum Ziel. Türme mit Rig werden per `SkeletonUtils.clone()` kopiert. Weitere Clips laufen, wenn vorhanden: `alert` (Gegner in Reichweite), `look` (ab und zu), `place` (beim Bauen), `cheer` (Welle geschafft), `sad` (Game Over). Ohne Ziel schaut der Turm zum Pfad.
+- **Geschosse** fliegen als echte Projektile (Schaden erst beim Ankommen). Welcher Turm was wirft, steht in `PROJECTILE_OF` in `view.ts` (z. B. `sonnet` → `assets/fx/shuriken.glb`, sonst `assets/fx/dart.glb`). Ein Geschoss ist ein einziges Mesh (InstancedMesh), Spitze nach +Z; eingefärbt wird es in der Modellfarbe des Turms.
+- Turm-Modelle und Geschosse werden per Skript erzeugt: `npm run assets:clawd`, `assets:dart`, `assets:shuriken`. Vorschau mit allen Clips: `npm run dev`, dann `/scripts/assets/viewer.html?tower=sonnet`.
 - **Gegner** (`model` in `ENEMY_TYPES`): Alle Stufen dürfen dasselbe GLB nutzen. Über `hide` werden Teile ausgeblendet; bei `ram8` z. B. `ram_2` bis `ram_4`. Jedes Mesh im Modell wird per Instancing gezeichnet, Modelle aus mehreren Teilen gehen also. Ohne Rig. Die Stufenfarbe wird mit dem Material multipliziert.
 - **Karte** (`model` in der Map): wird so eingesetzt, wie es exportiert wurde.
 
