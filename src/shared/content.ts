@@ -15,11 +15,12 @@ export const TOWER_TYPES: Record<string, TowerDef> = {
 // Altman-Ballons mit RAM: platzt einer, fällt die nächstkleinere Stufe heraus.
 // damage = Leben beim Durchkommen, inklusive aller Kinder.
 export const ENEMY_TYPES: Record<string, EnemyDef> = {
-  ram8: { hp: 1, speed: 1.2, reward: 1, damage: 2, children: { type: 'altman', count: 1 }, hide: ['ram_2', 'ram_3', 'ram_4'] },
+  // spacing = Kopf + nachgezogene Riegel (RAM_GAP 0.75 in altman.ts) + etwas Luft, damit sich die Züge nicht überlappen
+  ram8: { hp: 1, speed: 1.2, reward: 1, damage: 2, spacing: 1.9, children: { type: 'altman', count: 1 }, hide: ['ram_2', 'ram_3', 'ram_4'] },
   // Letzte Stufe: nur noch das Gesicht, ohne RAM (Darstellung: src/game/altman.ts)
-  altman: { hp: 1, speed: 1.4, reward: 1, damage: 1 },
-  ram16: { hp: 1, speed: 1.5, reward: 1, damage: 3, children: { type: 'ram8', count: 1 }, hide: ['ram_3', 'ram_4'] },
-  ram64: { hp: 1, speed: 2, reward: 1, damage: 4, children: { type: 'ram16', count: 1 } },
+  altman: { hp: 1, speed: 1.4, reward: 1, damage: 1, spacing: 1.1 },
+  ram16: { hp: 1, speed: 1.5, reward: 1, damage: 3, spacing: 2.6, children: { type: 'ram8', count: 1 }, hide: ['ram_3', 'ram_4'] },
+  ram64: { hp: 1, speed: 2, reward: 1, damage: 4, spacing: 3.4, children: { type: 'ram16', count: 1 } },
   rack: { hp: 10, speed: 1, reward: 2, damage: 9, children: { type: 'ram64', count: 2 }, scale: 1.3 },
   stargate: { hp: 200, speed: 0.5, reward: 10, damage: 37, children: { type: 'rack', count: 4 }, scale: 2.5 },
 };

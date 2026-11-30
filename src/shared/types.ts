@@ -23,7 +23,8 @@ export interface EnemyDef {
   children?: { type: string; count: number }; // fällt beim Platzen heraus
   scale?: number;
   model?: string;
-  hide?: string[]; // Knoten im Modell ausblenden, z. B. ["ram_2", "ram_3", "ram_4"]
+  hide?: string[];
+  spacing?: number; // Mindestabstand in Tiles zum nächsten Gegner derselben Welle (z. B. für nachgezogene RAM-Riegel) // Knoten im Modell ausblenden, z. B. ["ram_2", "ram_3", "ram_4"]
 }
 
 export interface WaveDef {
