@@ -7,7 +7,7 @@
   --t-fable: #b8a7ff;
   --t-datacenter: #9fb4c8;
   --danger: #e5675a;
-  --glass: rgb(30 23 20 / 0.78);
+  --glass: rgb(30 23 20 / 0.9); /* deckend statt backdrop-filter: Blur über dem laufenden Canvas kostet jeden Frame */
   position: fixed;
   inset: 0;
   pointer-events: none; /* Klicks gehen an den Canvas, nur Buttons fangen sie ab */
@@ -82,7 +82,6 @@
   border-radius: 22px;
   background: var(--glass);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
 }
 .hud-card {
   position: relative;

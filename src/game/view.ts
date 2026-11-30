@@ -69,12 +69,27 @@ export function createLoader(renderer: THREE.WebGLRenderer) {
   return new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2);
 }
 
+// Geteilte GPU-Ressourcen (gecachte Modelle, modulweite Ersatzformen) gibt dispose() nicht frei,
+// sonst lädt jede Vorschau, jedes Kartenfoto und jeder Spielstart sie neu auf die GPU (Ruckler).
+const shared = new WeakSet<object>(Object.values(PROJECTILES).map((p) => p.fallback));
+function markShared(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry) shared.add(mesh.geometry);
+    for (const m of [mesh.material ?? []].flat()) {
+      shared.add(m);
+      for (const value of Object.values(m)) if (value instanceof THREE.Texture) shared.add(value);
+    }
+  });
+}
+
 const models = new Map<string, Promise<GLTF>>();
-function loadModel(loader: GLTFLoader, url: string) {
+/** Lädt jedes Modell genau einmal pro App; auch der Ladebildschirm nutzt diesen Cache. */
+export function loadModel(loader: GLTFLoader, url: string) {
   let model = models.get(url);
   if (!model) {
     model = loader.loadAsync(import.meta.env.BASE_URL + url.replace(/^\//, ''));
-    model.catch((err) => console.warn('Modell nicht geladen:', url, err));
+    model.then((gltf) => markShared(gltf.scene), (err) => console.warn('Modell nicht geladen:', url, err));
     models.set(url, model);
   }
   return model;
@@ -198,6 +213,7 @@ export class GameView {
         gltf.scene.traverse((o) => { if (!first && (o as THREE.Mesh).isMesh) first = o as THREE.Mesh; });
         if (first && !this.disposed) {
           mesh.geometry = first.geometry; // Ersatzform nicht freigeben: sie ist modulweit geteilt
+          (mesh.material as THREE.Material).dispose(); // Start-Material wird ersetzt
           mesh.material = first.material;
         }
       }, () => {});
@@ -513,6 +529,8 @@ export class GameView {
   // Gibt alle GPU-Ressourcen dieser Szene frei (beim Verlassen der Map).
   dispose() {
     this.disposed = true;
+    this.towerGeometry.dispose(); // Platzhalter: nach dem Laden des GLB nicht mehr in der Szene
+    for (const m of this.towerMaterials.values()) m.dispose();
     this.altman.dispose();
     this.crowd.dispose();
     for (const off of this.offEvents) off();
@@ -520,9 +538,10 @@ export class GameView {
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.InstancedMesh) obj.dispose();
       const mesh = obj as THREE.Mesh;
-      mesh.geometry?.dispose();
+      if (mesh.geometry && !shared.has(mesh.geometry)) mesh.geometry.dispose();
       for (const m of [mesh.material ?? []].flat()) {
-        for (const value of Object.values(m)) if (value instanceof THREE.Texture) value.dispose();
+        if (shared.has(m)) continue;
+        for (const value of Object.values(m)) if (value instanceof THREE.Texture && !shared.has(value)) value.dispose();
         m.dispose();
       }
     });

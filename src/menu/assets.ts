@@ -1,7 +1,6 @@
 // Lädt beim Start alle 3D-Modelle, die in content.ts eingetragen sind, damit der Ladebildschirm
-// einen echten Fortschritt zeigt und das Spiel danach aus dem Browser-Cache startet.
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+// einen echten Fortschritt zeigt. load kommt aus main.ts (Modell-Cache des Spiels), so wird jedes Modell nur einmal geladen und geparst.
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { ENEMY_TYPES, MAPS, TOWER_TYPES } from '../shared/content';
 
 /** Alle Modellpfade aus content.ts und den Maps, ohne Doppelte. */
@@ -14,9 +13,10 @@ export function modelUrls(): string[] {
   return [...new Set(urls)];
 }
 
-export async function preloadModels(onProgress: (done: number, total: number) => void): Promise<Map<string, GLTF>> {
-  const base = import.meta.env.BASE_URL;
-  const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${base}draco/`));
+export async function preloadModels(
+  load: (url: string) => Promise<GLTF>,
+  onProgress: (done: number, total: number) => void,
+): Promise<Map<string, GLTF>> {
   const urls = modelUrls();
   const loaded = new Map<string, GLTF>();
   let done = 0;
@@ -24,7 +24,7 @@ export async function preloadModels(onProgress: (done: number, total: number) =>
   await Promise.all(
     urls.map(async (url) => {
       try {
-        loaded.set(url, await loader.loadAsync(base + url));
+        loaded.set(url, await load(url));
       } catch (err) {
         console.warn(`Modell konnte nicht geladen werden: ${url}`, err); // Platzhalter bleiben stehen
       }
