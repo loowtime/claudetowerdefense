@@ -76,8 +76,10 @@ export class Hud {
         <span class="hud-left" data-el="left"></span>
       </div>
       <div class="hud-taunt" data-el="taunt" hidden><span class="hud-avatar">${sparkle}</span><span data-el="tauntText"></span></div>
-      <nav class="hud-dock" aria-label="Türme">${cards}</nav>
-      <button class="hud-go" data-action="wave" data-el="go">${sparkle}<span data-el="goText"></span></button>`;
+      <div class="hud-bar">
+        <nav class="hud-dock" aria-label="Türme">${cards}</nav>
+        <button class="hud-go" data-action="wave" data-el="go">${sparkle}<span data-el="goText"></span></button>
+      </div>`;
     const q = (n: string) => this.root.querySelector<HTMLElement>(`[data-el="${n}"]`)!;
     this.el = {
       waveLabel: q('waveLabel'), lives: q('lives'), credits: q('credits'), wave: q('wave'), waves: q('waves'), left: q('left'),
