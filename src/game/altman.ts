@@ -1,79 +1,152 @@
-// RAM-Gegner im Pixel-Look: ein Gesicht als Billboard mit „Brainrot“-Kiefer (klappt abwechselnd links/rechts auf),
-// dahinter 0–3 RAM-Riegel. Platzt eine Stufe, zerbricht ein Riegel in Pixel-Splitter; platzt das nackte Gesicht, gibt es Konfetti.
+// RAM-Gegner in 3D: ein Voxel-Kopf (Karikatur, gleicher Voxel-Stil wie Clawd), der über den Pfad fliegt und
+// 1–3 RAM-Riegel an Kabeln hinter sich herzieht. Der Unterkiefer ist ein eigener Block mit Gelenk hinten und
+// klappt im „Brainrot“-Takt auf, abwechselnd nach links und rechts verzogen.
+// Treffer: der hinterste Riegel zerbricht in Splitter. Ohne RAM fliegt nur der Kopf; platzt der, gibt es Konfetti.
 //
-// Gesicht austauschen: Bild nach public/assets/enemies/face_altman.png legen (64×64 px, transparenter Hintergrund,
-// Gesicht füllt das Bild). Liegt die Mundlinie woanders, MOUTH_LINE anpassen. Ohne Bild: neutrales Platzhalter-Gesicht.
-// Vorschau: npm run dev → http://localhost:5173/scripts/assets/altman.html
+// Gesicht anpassen: FACE unten ist die Vorderansicht, ein Zeichen = ein Voxel (Legende bei COLORS).
+// Zeilen ab JAW_ROW gehören zum Unterkiefer. Vorschau: npm run dev → /scripts/assets/altman.html
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Enemy } from './engine';
 
-export const FACE_URL = 'assets/enemies/face_altman.png';
-/** Höhe der Mundlinie im Bild, von unten gemessen (0 = unten, 1 = oben). */
-export const MOUTH_LINE = 0.3;
 /** RAM-Riegel pro Gegnertyp. Nur diese Typen zeichnet AltmanView, alle anderen weiter view.ts. */
 export const RAM_STICKS: Record<string, number> = { ram64: 3, ram16: 2, ram8: 1, altman: 0 };
 
-const MAX = 512; // Gegner gleichzeitig
+// prettier-ignore
+const FACE = [
+  '....HHHHHH....',
+  '..HHHHHHHHHH..',
+  '.HHHHHHHHHpHH.',
+  '.HHHHHHHHpSHHH',
+  '.HHHHHHSSSSSHH',
+  '.HHSSSSSSSSSSH',
+  '.HSBBBSSSBBBS.',
+  '.SSWEESSSWEES.',
+  '.SSSSSSNSSSSS.',
+  '.SSSSSSNNSSSS.',
+  '.SSSSSSSSSSSS.',
+  '..SSLLLLLLSS..',
+  '..SSSSSSSSSS..',
+  '...SSSSSSSS...',
+  '....SSSSSS....',
+];
+const JAW_ROW = 11;
+const COLORS: Record<string, number> = {
+  H: 0x3b2a20, // Haare
+  p: 0x5a4436, // Scheitel
+  S: 0xeab894, // Haut
+  s: 0xd49c78, // Haut im Schatten (Seiten)
+  B: 0x2e2018, // Brauen
+  W: 0xf4f1ea, // Augenweiß
+  E: 0x24384a, // Iris
+  N: 0xd9a07e, // Nase
+  L: 0xb8705c, // Lippen
+  m: 0x4a1414, // Mundraum
+  t: 0xf4f1ea, // Zähne
+};
+
+const V = 0.055; // Kantenlänge eines Voxels in Tiles
+const DEPTH = 10; // Voxel von hinten nach vorn
+const W = FACE[0].length;
+const HOVER = 0.45; // Höhe des Kinns über dem Boden
+const RAM_GAP = 0.6; // Abstand der Riegel auf dem Pfad
+const RAM_HEIGHT = 0.55;
+const MAX = 512;
 const MAX_PARTICLES = 800;
-const FACE = 0.7; // Kantenlänge des Gesichts in Tiles
-const HOVER = 0.75; // Flughöhe über dem Boden
-const HINGE = -FACE / 2 + FACE * MOUTH_LINE; // Kiefergelenk relativ zur Gesichtsmitte
 const GRAVITY = 6;
 
-/** Neutrales, frei erfundenes Platzhalter-Gesicht (kein reales Vorbild), 64×64 Pixel. */
-function placeholderFace(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const px = (color: string, x: number, y: number, w = 1, h = 1) => ((g.fillStyle = color), g.fillRect(x, y, w, h));
-  // Kopf (gestuftes Oval), Haare, Augen, Brauen, Nase, Mund
-  const rows: [number, number][] = [];
-  for (let y = 8; y < 60; y++) {
-    const t = (y - 34) / 26;
-    const half = Math.round(22 * Math.sqrt(Math.max(0, 1 - t * t)) * (y > 40 ? 1 - (y - 40) / 60 : 1));
-    rows.push([y, half]);
+type Voxels = Map<string, number>;
+const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+
+/** Baut den Kopf als Voxel-Volumen und teilt ihn in Oberkopf und Kiefer. */
+function buildHead(): { upper: Voxels; jaw: Voxels } {
+  const upper: Voxels = new Map();
+  const jaw: Voxels = new Map();
+  const put = (x: number, y: number, z: number, c: number) => (y >= JAW_ROW ? jaw : upper).set(key(x, y, z), c);
+  FACE.forEach((row, y) => {
+    const first = row.search(/[^.]/);
+    const last = row.length - 1 - [...row].reverse().join('').search(/[^.]/);
+    for (let x = 0; x < W; x++) {
+      const ch = row[x];
+      if (ch === '.') continue;
+      const edge = x === first || x === last;
+      for (let z = 0; z < DEPTH; z++) {
+        if (edge && (z === 0 || z === DEPTH - 1)) continue; // Kanten abrunden
+        const hairy = ch === 'H' || ch === 'p' || (z < 3 && y <= 10) || (edge && y <= 6 && z < DEPTH - 1);
+        const c = z === DEPTH - 1 ? COLORS[ch] : hairy ? COLORS.H : edge ? COLORS.s : COLORS.S;
+        put(x, y, z, c);
+      }
+      if (ch === 'N') put(x, y, DEPTH, COLORS.N); // Nase steht vor
+    }
+  });
+  for (let x = 4; x < 10; x++) for (let z = 2; z < 8; z++) upper.set(key(x, -1, z), COLORS.H); // Haarschopf oben
+  for (const y of [7, 8, 9]) for (const z of [4, 5]) upper.set(key(0, y, z), COLORS.s), upper.set(key(W - 1, y, z), COLORS.s); // Ohren
+  return { upper, jaw };
+}
+
+/** Nur sichtbare Flächen; an der Naht zwischen Kopf und Kiefer: Mundraum innen, Zähne vorn. */
+function mesh(vox: Voxels, isJaw: boolean, pivot: THREE.Vector3): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color();
+  const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  for (const [k, color] of vox) {
+    const [x, y, z] = k.split(',').map(Number);
+    for (const [dx, dy, dz] of dirs) {
+      if (vox.has(key(x + dx, y + dy, z + dz))) continue;
+      // Naht zwischen Kopf und Kiefer (dy im Raster: +1 = Zeile darunter): vorn Zähne, innen dunkler Mundraum
+      const mouthFace = (!isJaw && dy === 1 && y === JAW_ROW - 1) || (isJaw && dy === -1 && y === JAW_ROW);
+      c.set(mouthFace ? (z >= DEPTH - 2 ? COLORS.t : x > 1 && x < W - 2 ? COLORS.m : color) : color);
+      // Welt: x nach rechts (Sicht von vorn), y nach oben (Rasterzeile 0 = oben), z nach vorn
+      const cx = (x - W / 2 + 0.5) * V - pivot.x;
+      const cy = (FACE.length - y - 0.5) * V - pivot.y;
+      const cz = (z - DEPTH / 2 + 0.5) * V - pivot.z;
+      const n: [number, number, number] = [dx, -dy, dz];
+      const ax: [number, number, number] = dx ? [0, 1, 0] : [1, 0, 0];
+      const bx: [number, number, number] = [n[1] * ax[2] - n[2] * ax[1], n[2] * ax[0] - n[0] * ax[2], n[0] * ax[1] - n[1] * ax[0]];
+      const h = V / 2;
+      const corner = (s: number, t: number) => [
+        cx + (n[0] * h + ax[0] * s * h + bx[0] * t * h),
+        cy + (n[1] * h + ax[1] * s * h + bx[1] * t * h),
+        cz + (n[2] * h + ax[2] * s * h + bx[2] * t * h),
+      ];
+      // Zwei Dreiecke, gegen den Uhrzeigersinn von außen gesehen
+      for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+        pos.push(...corner(s, t));
+        nor.push(...n);
+        col.push(c.r, c.g, c.b);
+      }
+    }
   }
-  for (const [y, half] of rows) px('#e8b896', 32 - half, y, half * 2, 1);
-  for (const [y, half] of rows) if (y > 44) px('#d39c7c', 32 - half, y, 2, 1), px('#d39c7c', 30 + half, y, 2, 1);
-  px('#3b2a22', 12, 6, 40, 8);
-  px('#3b2a22', 10, 10, 6, 12);
-  px('#3b2a22', 48, 10, 6, 12);
-  px('#4a362c', 16, 4, 32, 4);
-  px('#3b2a22', 20, 22, 9, 2), px('#3b2a22', 35, 22, 9, 2);
-  px('#ffffff', 21, 26, 7, 5), px('#ffffff', 36, 26, 7, 5);
-  px('#2a4d6e', 24, 27, 3, 3), px('#2a4d6e', 39, 27, 3, 3);
-  px('#111111', 25, 28, 1, 1), px('#111111', 40, 28, 1, 1);
-  px('#c98f70', 31, 31, 3, 8), px('#b37a5e', 30, 38, 5, 2);
-  const mouthY = Math.round(64 * (1 - MOUTH_LINE));
-  px('#8a4a3a', 25, mouthY - 1, 14, 2);
-  const tex = new THREE.CanvasTexture(c);
-  return pixelTexture(tex);
-}
-
-function pixelTexture(tex: THREE.Texture) {
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** Ebene mit nur einem Ausschnitt [v0, v1] des Bildes, nach unten (dir=-1) oder oben (dir=1) vom Ursprung aus. */
-function facePart(v0: number, v1: number, dir: 1 | -1) {
-  const h = FACE * (v1 - v0);
-  const geo = new THREE.PlaneGeometry(FACE, h);
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
-  return geo.translate(0, (dir * h) / 2, 0);
-}
-
-function colorBox(w: number, h: number, d: number, y: number, color: number) {
-  const geo = new THREE.BoxGeometry(w, h, d).translate(0, y, 0);
-  const c = new THREE.Color(color);
-  const n = geo.attributes.position.count;
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return geo;
+}
+
+function colorBox(w: number, h: number, d: number, x: number, y: number, z: number, color: number) {
+  const geo = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const c = new THREE.Color(color);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+  return geo;
+}
+
+/** RAM-Riegel (DIMM): Platine, je 4 Chips vorn und hinten, Aufkleber, goldene Kontakte mit Kerbe. Länge entlang X. */
+function dimm(): THREE.BufferGeometry {
+  const L = 0.6, H = 0.17, T = 0.018;
+  const parts = [colorBox(L, H, T, 0, 0, 0, 0x1e6a3a)];
+  for (const side of [1, -1]) {
+    for (let i = 0; i < 4; i++) parts.push(colorBox(0.11, 0.085, 0.014, -0.21 + i * 0.14, 0.01, side * (T / 2 + 0.006), 0x161616));
+  }
+  parts.push(colorBox(0.2, 0.035, 0.016, 0, 0.065, T / 2 + 0.007, 0xf4f1ea)); // Aufkleber
+  for (let i = 0; i < 20; i++) {
+    const x = -L / 2 + 0.03 + i * 0.0285;
+    if (Math.abs(x - 0.05) < 0.02) continue; // Kerbe
+    parts.push(colorBox(0.018, 0.03, T + 0.004, x, -H / 2 + 0.015, 0, 0xe2b04f));
+  }
+  return mergeGeometries(parts)!;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number) {
@@ -83,92 +156,104 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
   return m;
 }
 
-const RAM_COLORS = [0x2f7a46, 0x3d9a5a, 0xe2b04f];
-const FACE_COLORS = [0xe8b896, 0x3b2a22, 0xffffff, 0x2f7a46, 0xe2b04f, 0xd97757];
+/** Punkt auf dem Engine-Pfad bei Strecke d (gleiche Rechnung wie pointAt in engine.ts). */
+function pointAt(path: Enemy['path'], d: number, out: THREE.Vector3) {
+  d = Math.max(0, d);
+  for (let i = 0; i < path.lens.length; i++) {
+    if (d <= path.lens[i]) {
+      const t = path.lens[i] ? d / path.lens[i] : 0;
+      const a = path.pts[i], b = path.pts[i + 1];
+      return out.set(a.x + (b.x - a.x) * t, 0, a.y + (b.y - a.y) * t);
+    }
+    d -= path.lens[i];
+  }
+  const last = path.pts[path.pts.length - 1];
+  return out.set(last.x, 0, last.y);
+}
+
+const RAM_BITS = [0x1e6a3a, 0x2f8a4e, 0x161616, 0xe2b04f];
+const HEAD_BITS = [0xeab894, 0x3b2a20, 0xf4f1ea, 0x1e6a3a, 0xe2b04f, 0xd97757];
 
 export class AltmanView {
-  private readonly faceMaterial: THREE.MeshBasicMaterial;
-  private readonly upper: THREE.InstancedMesh;
+  private readonly head: THREE.InstancedMesh;
   private readonly jaw: THREE.InstancedMesh;
-  private readonly mouth: THREE.InstancedMesh;
   private readonly ram: THREE.InstancedMesh;
+  private readonly cables: THREE.InstancedMesh;
   private readonly bits: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
+  private readonly hinge: THREE.Vector3;
   private readonly p = { pos: new Float32Array(MAX_PARTICLES * 3), vel: new Float32Array(MAX_PARTICLES * 3), life: new Float32Array(MAX_PARTICLES), next: 0 };
   private readonly color = new THREE.Color();
   private readonly base = new THREE.Matrix4();
   private readonly local = new THREE.Matrix4();
   private readonly out = new THREE.Matrix4();
-  private readonly pos = new THREE.Vector3();
+  private readonly v = new THREE.Vector3();
+  private readonly a = new THREE.Vector3();
+  private readonly b = new THREE.Vector3();
   private readonly scl = new THREE.Vector3();
   private readonly quat = new THREE.Quaternion();
   private readonly euler = new THREE.Euler();
+  private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  private disposed = false;
 
-  constructor(private readonly scene: THREE.Scene, baseUrl = import.meta.env.BASE_URL) {
-    this.faceMaterial = new THREE.MeshBasicMaterial({ map: placeholderFace(), alphaTest: 0.5 });
-    this.upper = instanced(facePart(MOUTH_LINE, 1, 1), this.faceMaterial, MAX);
-    this.jaw = instanced(facePart(0, MOUTH_LINE, -1), this.faceMaterial, MAX);
-    this.mouth = instanced(
-      new THREE.PlaneGeometry(FACE * 0.32, FACE * 0.14).translate(0, -FACE * 0.07, -0.01),
-      new THREE.MeshBasicMaterial({ color: 0x2a0d0d }),
-      MAX,
+  constructor(private readonly scene: THREE.Scene) {
+    const { upper, jaw } = buildHead();
+    // Kiefergelenk: Oberkante des Kiefers, hinten im Kopf
+    this.hinge = new THREE.Vector3(0, (FACE.length - JAW_ROW) * V, (2 - DEPTH / 2) * V);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.head = instanced(mesh(upper, false, new THREE.Vector3()), mat, MAX);
+    this.jaw = instanced(mesh(jaw, true, this.hinge), mat, MAX);
+    this.ram = instanced(dimm(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX * 3);
+    this.cables = instanced(
+      new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0),
+      new THREE.MeshLambertMaterial({ color: 0x222222 }),
+      MAX * 3,
     );
-    const stick = mergeGeometries([colorBox(0.1, 0.34, 0.03, 0, 0x2f7a46), colorBox(0.1, 0.05, 0.036, -0.16, 0xe2b04f), colorBox(0.07, 0.08, 0.04, 0.05, 0x1d1d1d)]);
-    this.ram = instanced(stick, new THREE.MeshLambertMaterial({ vertexColors: true }), MAX * 3);
     this.bits = instanced(new THREE.BoxGeometry(0.06, 0.06, 0.06), new THREE.MeshBasicMaterial(), MAX_PARTICLES);
     this.bits.count = MAX_PARTICLES;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       this.bits.setMatrixAt(i, this.hidden);
       this.bits.setColorAt(i, this.color.set(0xffffff));
     }
-    this.meshes = [this.upper, this.jaw, this.mouth, this.ram, this.bits];
+    this.meshes = [this.head, this.jaw, this.ram, this.cables, this.bits];
     scene.add(...this.meshes);
-
-    // Echtes Gesicht laden, falls vorhanden; sonst bleibt der Platzhalter.
-    new THREE.TextureLoader().load(baseUrl + FACE_URL, (tex) => {
-      if (this.disposed) return tex.dispose();
-      this.faceMaterial.map?.dispose();
-      this.faceMaterial.map = pixelTexture(tex);
-      this.faceMaterial.needsUpdate = true;
-    }, undefined, () => {});
   }
 
   /** Zeichnet alle RAM-Gegner. time in Sekunden, dt für Partikel (0 = Pause). */
   sync(enemies: readonly Enemy[], time: number, camera: THREE.Camera, dt: number) {
-    this.upper.count = this.jaw.count = this.mouth.count = this.ram.count = 0;
+    this.head.count = this.jaw.count = this.ram.count = this.cables.count = 0;
     for (const e of enemies) {
       const sticks = RAM_STICKS[e.type];
-      if (sticks === undefined || this.upper.count >= MAX) continue;
-      const i = this.upper.count++;
+      if (sticks === undefined || this.head.count >= MAX) continue;
+      const i = this.head.count++;
       this.jaw.count++;
-      this.mouth.count++;
       const s = e.scale ?? 1;
-      this.pos.set(e.x, HOVER * s + Math.sin(time * 3 + e.id) * 0.06, e.y);
-      this.base.compose(this.pos, camera.quaternion, this.scl.setScalar(s));
-      this.upper.setMatrixAt(i, this.base);
-      this.mouth.setMatrixAt(i, this.out.multiplyMatrices(this.base, this.local.makeTranslation(0, HINGE, 0)));
+
+      // Kopf: schwebt, schaut zur Kamera (nur um Y gedreht, leicht geneigt), wackelt beim Reden
+      const yaw = Math.atan2(camera.position.x - e.x, camera.position.z - e.y);
+      const wobble = Math.sin(time * 4.5 + e.id) * 0.12;
+      this.v.set(e.x, (HOVER + Math.sin(time * 3 + e.id) * 0.05) * s, e.y);
+      this.quat.setFromEuler(this.euler.set(-0.15, yaw + wobble, wobble * 0.5));
+      this.base.compose(this.v, this.quat, this.scl.setScalar(s));
+      this.head.setMatrixAt(i, this.base);
 
       // Brainrot-Kiefer: klappt auf, abwechselnd nach links und rechts verzogen
-      const open = Math.max(0, Math.sin(time * 9 + e.id * 1.7));
-      const side = Math.sin(time * 4.5 + e.id) > 0 ? 1 : -1;
-      this.local.compose(
-        this.pos.set(side * open * 0.05, HINGE - open * 0.11, 0),
-        this.quat.setFromEuler(this.euler.set(0, 0, side * open * 0.32)),
-        this.scl.setScalar(1),
-      );
+      const open = Math.max(0, Math.sin(time * 10 + e.id * 1.7)) ** 0.6;
+      const side = Math.sin(time * 5 + e.id) > 0 ? 1 : -1;
+      this.local.compose(this.hinge, this.quat.setFromEuler(this.euler.set(open * 0.55, 0, side * open * 0.22)), this.scl.setScalar(1));
       this.jaw.setMatrixAt(i, this.out.multiplyMatrices(this.base, this.local));
 
-      // RAM-Riegel als Fächer hinter dem Kopf, schwingen leicht nach
-      for (let k = 0; k < sticks; k++) {
-        const a = (k - (sticks - 1) / 2) * 0.75 + Math.sin(time * 4 + e.id + k) * 0.08;
-        this.local.compose(
-          this.pos.set(Math.sin(a) * FACE * 0.62, Math.cos(a) * FACE * 0.62 - 0.02, -0.04),
-          this.quat.setFromEuler(this.euler.set(0, 0, -a)),
-          this.scl.setScalar(1),
-        );
-        this.ram.setMatrixAt(this.ram.count++, this.out.multiplyMatrices(this.base, this.local));
+      // RAM-Riegel folgen auf dem Pfad, verbunden mit Kabeln
+      this.a.set(e.x, (HOVER + 0.1) * s, e.y); // Kabelstart: Hinterkopf
+      for (let k = 1; k <= sticks; k++) {
+        pointAt(e.path, e.d - k * RAM_GAP * s, this.v);
+        pointAt(e.path, e.d - k * RAM_GAP * s + 0.05, this.b); // Richtung entlang des Pfads
+        const heading = Math.atan2(this.b.x - this.v.x, this.b.z - this.v.z) - Math.PI / 2;
+        this.v.y = (RAM_HEIGHT + Math.sin(time * 3 + e.id + k * 0.9) * 0.08) * s;
+        this.quat.setFromEuler(this.euler.set(0, heading, Math.sin(time * 2.5 + k + e.id) * 0.25));
+        this.ram.setMatrixAt(this.ram.count++, this.base.compose(this.v, this.quat, this.scl.setScalar(1.3 * s)));
+        this.cable(this.a, this.v);
+        this.a.copy(this.v);
       }
     }
     this.updateParticles(dt);
@@ -176,14 +261,25 @@ export class AltmanView {
     if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
   }
 
+  private cable(from: THREE.Vector3, to: THREE.Vector3) {
+    const dir = this.b.subVectors(to, from);
+    const len = dir.length();
+    if (len < 1e-4) return;
+    this.quat.setFromUnitVectors(this.up, dir.divideScalar(len));
+    this.cables.setMatrixAt(this.cables.count++, this.out.compose(from, this.quat, this.scl.set(1, len, 1)));
+  }
+
   /** Aufrufen, wenn die Engine einen Gegner platzen lässt (Event enemyKilled). */
   pop(e: Enemy) {
     const sticks = RAM_STICKS[e.type];
     if (sticks === undefined) return;
     const s = e.scale ?? 1;
-    const y = HOVER * s;
-    if (sticks > 0) this.burst(e.x, y + FACE * 0.6 * s, e.y, 14, RAM_COLORS, 2.2); // ein Riegel zerbricht
-    else this.burst(e.x, y, e.y, 40, FACE_COLORS, 3.2); // nur noch Gesicht: platzt komplett
+    if (sticks > 0) {
+      pointAt(e.path, e.d - sticks * RAM_GAP * s, this.v); // der hinterste Riegel zerbricht
+      this.burst(this.v.x, RAM_HEIGHT * s, this.v.z, 18, RAM_BITS, 2.2);
+    } else {
+      this.burst(e.x, (HOVER + 0.4) * s, e.y, 48, HEAD_BITS, 3.4);
+    }
   }
 
   private burst(x: number, y: number, z: number, n: number, colors: number[], speed: number) {
@@ -219,14 +315,11 @@ export class AltmanView {
   }
 
   dispose() {
-    this.disposed = true;
     for (const m of this.meshes) {
       this.scene.remove(m);
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
       m.dispose();
     }
-    this.faceMaterial.map?.dispose();
-    this.faceMaterial.dispose();
   }
 }

@@ -1,6 +1,6 @@
 // Vorschau für die RAM-Gegner: npm run dev → http://localhost:5173/scripts/assets/altman.html
-// Zeigt alle Stufen nebeneinander (64 GB → 16 GB → 8 GB → nur Gesicht). „Treffer“ lässt bei allen eine Stufe platzen.
-// Zum Testen eines neuen Gesichts einfach public/assets/enemies/face_altman.png ersetzen und neu laden.
+// Alle Stufen (64 GB → 16 GB → 8 GB → nur Kopf) fliegen hintereinander über einen Rundkurs.
+// „Treffer“ (Leertaste) lässt bei allen eine Stufe platzen. Gesicht ändern: FACE in src/game/altman.ts.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { AltmanView } from '../../src/game/altman';
@@ -16,18 +16,33 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 2);
 sun.position.set(3, 10, 4);
 scene.add(sun);
-scene.add(new THREE.GridHelper(8, 8, 0x555555, 0x333333));
+scene.add(new THREE.GridHelper(12, 12, 0x555555, 0x333333));
+
+// Rundkurs als Engine-Pfad (gleiches Format wie in engine.ts)
+// 20 Runden hintereinander, damit die nachgezogenen Riegel nicht über den Pfadanfang springen
+const pts = Array.from({ length: 801 }, (_, i) => {
+  const a = (i / 40) * Math.PI * 2;
+  return { x: Math.cos(a) * 3.2, y: Math.sin(a) * 2 };
+});
+const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+const path = { pts, lens, total: lens.reduce((a, b) => a + b, 0) };
+const ground = new THREE.Mesh(
+  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(0, 40).map((p) => new THREE.Vector3(p.x, 0, p.y)), true), 80, 0.35, 4, true),
+  new THREE.MeshLambertMaterial({ color: 0xc9b27c }),
+);
+ground.scale.y = 0.1;
+scene.add(ground);
 
 const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 50);
-camera.position.set(0, 2.2, 4.2);
+camera.position.set(0, 4.5, 6.5);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.8, 0);
+controls.target.set(0, 0.5, 0);
 
 const view = new AltmanView(scene);
 const START = ['ram64', 'ram16', 'ram8', 'altman'];
 let enemies: Enemy[] = [];
 const reset = () => {
-  enemies = START.map((type, i) => ({ id: i, type, x: (i - 1.5) * 1.3, y: 0, ...ENEMY_TYPES[type] }) as unknown as Enemy);
+  enemies = START.map((type, i) => ({ id: i, type, ...ENEMY_TYPES[type], path, d: 40 - i * 3.6, x: 0, y: 0 }) as unknown as Enemy);
   info();
 };
 const info = () => (document.querySelector('#info')!.textContent = enemies.map((e) => e.type).join('  ') || 'alle geplatzt');
@@ -62,6 +77,15 @@ renderer.setAnimationLoop((now) => {
   last = now;
   time += dt;
   controls.update();
+  for (const e of enemies) {
+    e.d = (e.d + dt * 0.9) % path.total;
+    let d = e.d;
+    let i = 0;
+    while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
+    const t = d / lens[i];
+    e.x = pts[i].x + (pts[i + 1].x - pts[i].x) * t;
+    e.y = pts[i].y + (pts[i + 1].y - pts[i].y) * t;
+  }
   view.sync(enemies, time, camera, dt);
   renderer.render(scene, camera);
 });
