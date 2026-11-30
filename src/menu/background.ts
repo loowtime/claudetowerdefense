@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 /**
  * 3D-Hintergrund fürs Hauptmenü: kleines Diorama aus Primitiven.
@@ -18,10 +19,14 @@ const BALLOON_COUNT = 28;
 const SHOT_POOL = 24;
 const RANGE = 10;
 const SHOT_TIME = 0.45;
+const COLUMN_TOP = 2.8;
+const CLAWD_SCALE = 2.6;
 
 export interface Diorama {
   scene: THREE.Scene;
   update(dt: number): void;
+  /** Ersetzt die Platzhalter-Sternchen durch das echte Turm-Modell (Clawd aus dem Asset-Plan). */
+  setTowerModel(model: { scene: THREE.Group; animations: THREE.AnimationClip[] }): void;
   dispose(): void;
 }
 
@@ -105,13 +110,20 @@ export function createDiorama(): Diorama {
     ['haiku', -11, -3],
     ['fable', 9, 7],
   ];
-  const towers: { muzzle: THREE.Vector3; color: THREE.Color; cooldown: number; rate: number }[] = [];
+  const towers: {
+    id: keyof typeof MODEL_COLORS; group: THREE.Group; spark: THREE.Group; muzzle: THREE.Vector3;
+    color: THREE.Color; cooldown: number; rate: number;
+    clawd?: THREE.Object3D; mixer?: THREE.AnimationMixer; attack?: THREE.AnimationAction;
+  }[] = [];
   placements.forEach(([model, x, z], i) => {
     const t = makeTower(MODEL_COLORS[model]);
     t.group.position.set(x, heightAt(x, z) - 0.15, z);
     scene.add(t.group);
     sparks.push(t.spark);
     towers.push({
+      id: model,
+      group: t.group,
+      spark: t.spark,
       muzzle: new THREE.Vector3(x, t.group.position.y + 3.6, z),
       color: new THREE.Color(MODEL_COLORS[model]),
       cooldown: i * 0.35,
@@ -180,6 +192,7 @@ export function createDiorama(): Diorama {
       balloons.instanceMatrix.needsUpdate = true;
       ramSticks.instanceMatrix.needsUpdate = true;
       sparks.forEach((s, i) => (s.rotation.y = time * (0.6 + i * 0.15)));
+      for (const tw of towers) tw.mixer?.update(dt);
 
       // Tower feuern auf den nächsten Ballon in Reichweite
       for (const tw of towers) {
@@ -197,6 +210,11 @@ export function createDiorama(): Diorama {
         const s = shots[slot];
         Object.assign(s, { active: true, t: 0, target: best, spin: Math.random() * Math.PI });
         s.from.copy(tw.muzzle);
+        if (tw.clawd) {
+          const target = balloonPos[best];
+          tw.clawd.rotation.y = Math.atan2(target.x - tw.group.position.x, target.z - tw.group.position.z);
+          tw.attack?.reset().play();
+        }
         stars.setColorAt(slot, tw.color);
         stars.instanceColor!.needsUpdate = true;
       }
@@ -218,6 +236,28 @@ export function createDiorama(): Diorama {
         stars.setMatrixAt(i, tmp.matrix);
       });
       stars.instanceMatrix.needsUpdate = true;
+    },
+    setTowerModel(model) {
+      const idle = THREE.AnimationClip.findByName(model.animations, 'idle');
+      const attack = THREE.AnimationClip.findByName(model.animations, 'attack');
+      for (const tw of towers) {
+        if (tw.clawd) continue;
+        const clawd = cloneSkinned(model.scene);
+        // Wie in der Engine: nur das Accessoire dieses Turms zeigen
+        clawd.traverse((o) => { if (o.name.startsWith('acc_')) o.visible = o.name === `acc_${tw.id}`; });
+        clawd.scale.setScalar(CLAWD_SCALE);
+        clawd.position.y = COLUMN_TOP;
+        tw.group.add(clawd);
+        tw.spark.visible = false;
+        tw.muzzle.y = tw.group.position.y + COLUMN_TOP + 0.3 * CLAWD_SCALE;
+        tw.clawd = clawd;
+        tw.mixer = new THREE.AnimationMixer(clawd);
+        if (idle) tw.mixer.clipAction(idle).play();
+        if (attack) {
+          tw.attack = tw.mixer.clipAction(attack).setLoop(THREE.LoopOnce, 1);
+          tw.attack.clampWhenFinished = false;
+        }
+      }
     },
     dispose() {
       scene.traverse((o) => {

@@ -8,6 +8,7 @@ const SPAWN_INTERVAL = 0.8;
 const SLOW_FACTOR = 0.5;
 const SLOW_TIME = 2;
 const SPLASH_RADIUS = 1;
+const DART_SPEED = 7; // Tiles pro Sekunde
 const DIFFICULTY_HP: Record<Difficulty, number> = { easy: 0.7, normal: 1, hard: 1.4 };
 
 type Loose = Record<string, unknown>;
@@ -30,11 +31,14 @@ export interface Tower { id: number; type: string; def: TowerDef; c: number; r: 
 export interface Enemy extends EnemyDef {
   id: number; type: string; maxHp: number; path: Path; d: number; x: number; y: number; slowUntil: number; leaked: boolean;
 }
-export interface Shot { from: Tower; x: number; y: number; effect: Effect; until: number }
+// Ein fliegender Dart: startet am Turm, folgt dem Ziel und trifft erst beim Ankommen.
+// x/y = aktuelle Position, tx/ty = Zielpunkt (bleibt stehen, wenn das Ziel vorher stirbt), flown = schon geflogene Strecke.
+export interface Shot { from: Tower; target: Enemy; x: number; y: number; tx: number; ty: number; flown: number; effect: Effect }
 
 export type GameEvents = {
   towerPlaced: Tower;
   towerFired: { tower: Tower; target: Enemy };
+  shotHit: { tower: Tower; x: number; y: number; effect: Effect }; // Geschoss angekommen (z. B. für Explosionen)
   waveStart: { number: number; wave: { taunt: string; enemies: ResolvedGroup[] } };
   waveEnd: { number: number; income: number };
   enemyKilled: Enemy;
@@ -122,6 +126,8 @@ export class Game {
   readonly pathTiles = new Set<string>();
   readonly towerTypes: Record<string, TowerDef> = {};
   credits: number;
+  creditsEarned = 0; // in dieser Partie verdient (Ballons + Rechenzentren)
+  creditsSpent = 0;
   lives: number;
   enemies: Enemy[] = [];
   towers: Tower[] = [];
@@ -132,7 +138,7 @@ export class Game {
   time = 0;
   private nextId = 1;
   private readonly hpFactor: number;
-  private readonly finiteWaves: number;
+  readonly finiteWaves: number; // Infinity = endlos
   private readonly waveProvider: WaveProvider;
 
   constructor(map: MapDef, opts: { waveProvider?: WaveProvider; difficulty?: Difficulty } = {}) {
@@ -171,15 +177,25 @@ export class Game {
     return this.towers.find((t) => t.c === c && t.r === r);
   }
 
-  canBuild(c: number, r: number) {
+  // Nie auf dem Pfad. Schießende Türme nur direkt daneben (auch diagonal); Gebäude ohne Schaden (Rechenzentrum) überall.
+  canBuild(c: number, r: number, def?: TowerDef) {
     return c >= 0 && r >= 0 && c < this.cols && r < this.rows &&
-      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r);
+      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r) &&
+      (def?.damage === 0 || this.nextToPath(c, r));
+  }
+
+  nextToPath(c: number, r: number) {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) if ((dc || dr) && this.pathTiles.has(key(c + dc, r + dr))) return true;
+    }
+    return false;
   }
 
   placeTower(typeId: string, c: number, r: number): Tower | null {
     const def = this.towerTypes[typeId];
-    if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r) || this.credits < def.cost) return null;
+    if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r, def) || this.credits < def.cost) return null;
     this.credits -= def.cost;
+    this.creditsSpent += def.cost;
     const tower = { id: this.nextId++, type: typeId, def, c, r, x: c + 0.5, y: r + 0.5, cooldown: 0 };
     this.towers.push(tower);
     this.events.emit('towerPlaced', tower);
@@ -259,16 +275,32 @@ export class Game {
       }
       if (!target) continue;
       t.cooldown = 1 / t.def.fireRate;
-      this.hit(t, target);
-      this.shots.push({ from: t, x: target.x, y: target.y, effect: t.def.effect, until: this.time + 0.1 });
+      this.shots.push({ from: t, target, x: t.x, y: t.y, tx: target.x, ty: target.y, flown: 0, effect: t.def.effect });
       this.events.emit('towerFired', { tower: t, target });
     }
+
+    // Darts fliegen zum Ziel; Schaden gibt es erst beim Ankommen.
+    const step = DART_SPEED * dt;
+    this.shots = this.shots.filter((s) => {
+      if (s.target.hp > 0 && !s.target.leaked) [s.tx, s.ty] = [s.target.x, s.target.y];
+      const dist = Math.hypot(s.tx - s.x, s.ty - s.y);
+      if (dist <= step) {
+        this.hit(s.from, s.target, s.tx, s.ty);
+        this.events.emit('shotHit', { tower: s.from, x: s.tx, y: s.ty, effect: s.effect });
+        return false;
+      }
+      s.x += ((s.tx - s.x) / dist) * step;
+      s.y += ((s.ty - s.y) / dist) * step;
+      s.flown += step;
+      return true;
+    });
 
     const popped: Enemy[] = [];
     this.enemies = this.enemies.filter((e) => {
       if (e.leaked) return false;
       if (e.hp > 0) return true;
       this.credits += e.reward;
+      this.creditsEarned += e.reward;
       this.events.emit('enemyKilled', e);
       const kids = e.children;
       const def = kids && ENEMY_TYPES[kids.type];
@@ -277,7 +309,6 @@ export class Game {
       return false;
     });
     this.enemies.push(...popped);
-    this.shots = this.shots.filter((s) => s.until > this.time);
 
     if (this.lives <= 0) {
       this.lives = 0;
@@ -288,6 +319,7 @@ export class Game {
       // Rechenzentren zahlen pro überstandener Welle, nicht pro Sekunde (sonst lohnt Warten vor der Welle).
       const income = this.towers.reduce((sum, t) => sum + (t.def.income ?? 0), 0);
       this.credits += income;
+      this.creditsEarned += income;
       this.events.emit('waveEnd', { number: this.waveNumber, income });
       if (this.waveNumber >= this.finiteWaves) this.win();
     }
@@ -298,11 +330,13 @@ export class Game {
     return { ...def, type, id: this.nextId++, hp, maxHp: hp, path, d, slowUntil: 0, leaked: false, ...pointAt(path, d) };
   }
 
-  private hit(tower: Tower, target: Enemy) {
+  // Treffer bei (x, y). Ein Einzelziel, das schon tot oder durch ist, bekommt nichts mehr ab.
+  private hit(tower: Tower, target: Enemy, x: number, y: number) {
     const { damage, effect } = tower.def;
+    const alive = (e: Enemy) => e.hp > 0 && !e.leaked;
     const victims = effect === 'splash'
-      ? this.enemies.filter((e) => e.hp > 0 && !e.leaked && Math.hypot(e.x - target.x, e.y - target.y) <= SPLASH_RADIUS)
-      : [target];
+      ? this.enemies.filter((e) => alive(e) && Math.hypot(e.x - x, e.y - y) <= SPLASH_RADIUS)
+      : alive(target) ? [target] : [];
     for (const e of victims) {
       e.hp -= damage;
       if (effect === 'slow') e.slowUntil = this.time + SLOW_TIME;

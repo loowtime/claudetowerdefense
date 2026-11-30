@@ -7,7 +7,7 @@
 | `session.ts` | Eine Partie: Engine + View + Eingabe + Debug-HUD, meldet sich über `src/shared/events.ts` |
 | `../main.ts` | Ein `WebGLRenderer`, ein Loop; startet/stoppt Partien auf `menu:start` / `menu:quit` |
 
-Steuerung (vorläufig): Klick = Turm bauen, `1`–`9` = Turm wählen, Leertaste = Welle starten.
+Steuerung: Klick = Turm bauen, `1`–`9` oder Turm-Dock = Turm wählen, Leertaste oder Welle-Button = Welle starten. Das HUD liegt in `src/menu/hud.ts`.
 
 **Einheiten:** 1 Tile = 1 Welteinheit. Tile `(c, r)` liegt bei `x = c + 0.5`, `z = r + 0.5`, der Boden ist `y = 0`. Reichweite in Tiles, Tempo in Tiles/Sekunde.
 
@@ -34,7 +34,9 @@ Ohne Modelle wird mit Platzhaltern gespielt: Zylinder für Türme, Kugeln für G
 
 Es gelten die Vorgaben aus `docs/asset-plan.md` (Y-up, 1 Einheit = 1 Kachel, Pivot unten mittig, Blick nach +Z). Die Engine nutzt davon:
 
-- **Türme** (`model` in `TOWER_TYPES` oder in der Map): Alle Türme dürfen dasselbe GLB nutzen (`assets/towers/clawd.glb`). Sichtbar ist nur das Kind-Objekt `acc_<turm-id>` (z. B. `acc_sonnet`); alle anderen `acc_*` werden ausgeblendet. Die Clips `idle` (Schleife) und `attack` (bei jedem Schuss) werden automatisch abgespielt. Der Turm dreht sich zum Ziel. Türme mit Rig werden per `SkeletonUtils.clone()` kopiert.
+- **Türme** (`model` in `TOWER_TYPES` oder in der Map): Alle Türme dürfen dasselbe GLB nutzen (`assets/towers/clawd.glb`). Sichtbar ist nur das Kind-Objekt `acc_<turm-id>` (z. B. `acc_sonnet`); alle anderen `acc_*` werden ausgeblendet. Die Clips `idle` (Schleife) und `attack` (bei jedem Schuss) werden automatisch abgespielt. Der Turm dreht sich zum Ziel. Türme mit Rig werden per `SkeletonUtils.clone()` kopiert. Gibt es `attack_<turm-id>` (z. B. `attack_opus`), läuft beim Schuss dieser Clip statt `attack`. Weitere Clips laufen, wenn vorhanden: `alert` (Gegner in Reichweite), `look` (ab und zu), `place` (beim Bauen), `cheer` (Welle geschafft), `sad` (Game Over). Ohne Ziel schaut der Turm zum Pfad.
+- **Geschosse** fliegen als echte Projektile (Schaden erst beim Ankommen). Welcher Turm was wirft, steht in `PROJECTILE_OF` in `view.ts` (`sonnet` → `assets/fx/shuriken.glb`, `opus` → `assets/fx/bomb.glb`, `fable` → kleine Sternchen aus `shuriken.glb`, sonst `assets/fx/dart.glb`). Schwebende Türme stehen in `HOVER` in `view.ts` (z. B. `fable`). Kommt ein Geschoss an, sendet die Engine `shotHit { tower, x, y, effect }`; bei Flächenschaden zeigt die Ansicht dort eine Explosion (Partikel in `fx.ts`: Blitz, Feuerbälle, Druckwelle, Funken, Rauch). Ein Geschoss ist ein einziges Mesh (InstancedMesh), Spitze nach +Z; eingefärbt wird es in der Modellfarbe des Turms.
+- Turm-Modelle und Geschosse werden per Skript erzeugt: `npm run assets:clawd`, `assets:dart`, `assets:shuriken`, `assets:bomb`. Vorschau mit allen Clips: `npm run dev`, dann `/scripts/assets/viewer.html?tower=sonnet`.
 - **Gegner** (`model` in `ENEMY_TYPES`): Alle Stufen dürfen dasselbe GLB nutzen. Über `hide` werden Teile ausgeblendet; bei `ram8` z. B. `ram_2` bis `ram_4`. Jedes Mesh im Modell wird per Instancing gezeichnet, Modelle aus mehreren Teilen gehen also. Ohne Rig. Die Stufenfarbe wird mit dem Material multipliziert.
 - **Karte** (`model` in der Map): wird so eingesetzt, wie es exportiert wurde.
 
@@ -58,7 +60,11 @@ Alles von außen (Map, Claude) läuft durch `sanitizeTower` / `sanitizeWave` und
 | `menu:quit` | – | Menü → Spiel (Partie beenden, Speicher freigeben) |
 | `game:pause` / `game:resume` | – | Menü → Spiel |
 | `game:waveStart` | `{ wave, taunt }` | Spiel → Menü |
-| `game:over` | `{ won, wave }` | Spiel → Menü |
+| `game:over` | `{ won, wave, creditsEarned, creditsSpent }` | Spiel → Menü |
+| `game:state` | `{ lives, credits, wave, waves, phase, enemiesLeft, selected, towers }` | Spiel → Menü (HUD, nur bei Änderung) |
+| `menu:selectTower` | `{ id }` | Menü → Spiel (Klick im Turm-Dock) |
+| `menu:startWave` | – | Menü → Spiel (Welle-Button, wie Leertaste) |
+| `game:credits` | `{ credits }` (bei jeder Änderung, auch beim Start) | Spiel → Menü |
 
 ```ts
 import { bus } from '../shared/events';
