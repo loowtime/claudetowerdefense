@@ -19,17 +19,23 @@ const TOWER_COLORS: Record<string, number> = { haiku: 0x8fb8a3, sonnet: 0xd97757
 // Geschosse pro Turm-Typ (docs/asset-plan.md); alle anderen Türme werfen Darts.
 // spin "roll": dreht sich um die Flugachse (Dart), "flat": liegt flach und kreiselt um Y (Shuriken).
 // arc: Höhe des Flugbogens in Tiles. from: Abwurfpunkt relativ zum Turm [seitlich (+ = links vom Clawd), Höhe, nach vorn].
+// scale: Größe des Modells (z. B. kleine Sternchen aus dem Shuriken-Modell).
 type ProjectileKind = {
-  model: string; spin: 'roll' | 'flat'; speed: number; arc: number; from: [number, number, number]; fallback: THREE.BufferGeometry;
+  model: string; spin: 'roll' | 'flat'; speed: number; arc: number; from: [number, number, number]; scale?: number;
+  fallback: THREE.BufferGeometry;
 };
+// Türme, die schweben (Höhe in Tiles); das Spiel bewegt sie, damit es auch während Angriffs-Clips bleibt.
+const HOVER: Record<string, number> = { fable: 0.16 };
 const HAND: [number, number, number] = [0, 0.42, 0.35]; // vor dem Clawd (vgl. socket_muzzle)
 const PROJECTILES: Record<string, ProjectileKind> = {
   dart: { model: 'assets/fx/dart.glb', spin: 'roll', speed: 18, arc: 0.25, from: HAND, fallback: new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2) },
   shuriken: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 25, arc: 0.15, from: HAND, fallback: new THREE.OctahedronGeometry(0.2, 0).scale(1, 0.15, 1) },
   // Bombe kommt aus der Mündung des Mörsers auf der rechten Schulter (Maße aus scripts/assets/clawd.ts) und fliegt hoch.
   bomb: { model: 'assets/fx/bomb.glb', spin: 'roll', speed: 7, arc: 0.9, from: [-0.47, 0.88, 0.05], fallback: new THREE.SphereGeometry(0.17, 16, 12) },
+  // Fable: Salve aus kleinen, fast gerade fliegenden Sternchen (Shuriken-Modell, halb so groß), Abwurf auf Schwebehöhe.
+  star: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 30, arc: 0.06, from: [0, 0.42 + HOVER.fable, 0.4], scale: 0.5, fallback: new THREE.OctahedronGeometry(0.1, 0).scale(1, 0.15, 1) },
 };
-const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken', opus: 'bomb' };
+const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken', opus: 'bomb', fable: 'star' };
 const SPLASH_RADIUS = 1; // wie in der Engine: so groß wird die Explosion
 const SHOT_TO_HEIGHT = 0.3; // Höhe der Gegner
 const EFFECT_COLORS: Record<Effect, number> = { none: 0xffffff, slow: 0x7fd4ff, splash: 0xe8873a };
@@ -197,8 +203,9 @@ export class GameView {
           this.fx.muzzle(tower.x + side * Math.cos(f) + fwd * Math.sin(f), height, tower.y - side * Math.sin(f) + fwd * Math.cos(f), Math.sin(f), Math.cos(f));
         }
       }),
-      game.events.on('shotHit', ({ x, y, effect }) => {
+      game.events.on('shotHit', ({ tower, x, y, effect }) => {
         if (effect === 'splash') this.fx.explosion(x, y, SPLASH_RADIUS);
+        else if (PROJECTILE_OF[tower.type] === 'star') this.fx.sparkle(x, y);
       }),
       game.events.on('waveEnd', () => all('cheer')),
       game.events.on('victory', () => all('cheer')),
@@ -265,6 +272,8 @@ export class GameView {
       const goal = target ? Math.atan2(target.x - t.x, target.y - t.y) : v.restFacing;
       v.facing += wrapAngle(goal - v.facing) * (dt > 0 ? turn : 0);
       v.obj.rotation.y = v.facing;
+      const hover = HOVER[t.type];
+      if (hover) v.obj.position.y = hover + Math.sin(this.clock * 2.2 + t.id) * 0.035;
       if (!v.anim) continue;
       v.anim.loop(target && this.game.phase === 'wave' ? 'alert' : 'idle');
       if (!target && !v.anim.busy && this.clock > v.nextLook) {
@@ -405,6 +414,7 @@ export class GameView {
         const slope = ((SHOT_TO_HEIGHT - height) + kind.arc * Math.PI * Math.cos(Math.PI * p)) / total;
         o.rotation.set(-Math.atan(slope), Math.atan2(s.tx - s.x, s.ty - s.y), spin);
       }
+      o.scale.setScalar(kind.scale ?? 1);
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
       mesh.setColorAt(i, this.color.set(TOWER_COLORS[s.from.type] ?? EFFECT_COLORS[s.effect]));

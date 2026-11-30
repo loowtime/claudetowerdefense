@@ -15,6 +15,7 @@ const RAMPS = {
   gold: ramp(0xffe7a0, 0xe2b04f, 0x6a4a14, 0x000000), // Druckwelle in Opus-Gold
   smoke: ramp(0x4a3c34, 0x5c5048, 0x7a6e66),
   muzzle: ramp(0xd8cfc4, 0xb8aea4, 0x9a908a),
+  lavender: ramp(0xffffff, 0xe4dcff, 0xb8a7ff, 0x5a4a9a, 0x000000), // Fable
 };
 
 interface Particle {
@@ -103,6 +104,18 @@ export class Effects {
         x: x + dx * 0.3 * r, y: 0.35, z: z + dz * 0.3 * r, vx: dx * 0.35, vy: 0.5 + Math.random() * 0.4, vz: dz * 0.35,
         drag: 1, life: 0.8 + Math.random() * 0.4, delay: 0.12 + Math.random() * 0.1,
         s0: 0.12 * r, s1: (0.28 + Math.random() * 0.1) * r, shrink: true, ramp: RAMPS.smoke,
+      });
+    }
+  }
+
+  // Funkeln beim Treffer eines Sternchens (Fable): kleiner Lichtblitz und ein paar Funken in Lavendel.
+  sparkle(x: number, z: number) {
+    this.spawn('fire', { x, y: 0.32, z, life: 0.16, s0: 0.06, s1: 0.2, ramp: RAMPS.lavender });
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.spawn('spark', {
+        x, y: 0.32, z, vx: Math.cos(a) * 1.8, vy: 1 + Math.random() * 1.5, vz: Math.sin(a) * 1.8,
+        gravity: -6, drag: 2, life: 0.25 + Math.random() * 0.15, s0: 0.035, s1: 0.02, ramp: RAMPS.lavender,
       });
     }
   }

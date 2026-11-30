@@ -19,6 +19,8 @@ const BLACK = 0x1a1a1a;
 const NINJA = 0x2a2420; // Stoff von Stirnband und Maske
 const GOLD = 0xe2b04f; // Modellfarbe von Opus (CLAUDE.md)
 const STEEL = 0x4a3c34; // Sockel-Farbe aus der Palette, hier für Rohr und Riemen
+const LAVENDER = 0xb8a7ff; // Modellfarbe von Fable (CLAUDE.md)
+const VIOLET = 0x6a5acd; // dunklere Maske und Umhang-Innenseite
 
 // Ein Material für alles; die Farbe steckt in den Vertex-Farben.
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, flatShading: true });
@@ -137,6 +139,26 @@ cannon.children[1].position.y = 6.4 * U; // goldener Ring an der Mündung
 opus.add(cannon);
 body.add(opus);
 
+// Fable = Superheld: lavendelfarbener Umhang (zwei Teile, damit er wehen kann), Domino-Maske um die Augen,
+// goldenes ✳ auf der Brust. Das Schweben macht das Spiel (view.ts), damit es auch beim Angriff bleibt.
+const fable = new THREE.Group();
+fable.name = 'acc_fable';
+fable.add(
+  box('mask_band', VIOLET, [-4.65, 2.9, -3.15, 4.65, 5.1, 3.1]), // Band ums Gesicht, Augen stehen davor (z bis 3.25)
+  box('collar', LAVENDER, [-4.7, 5.6, -3.4, 4.7, 6.2, -2.2]),
+  star('chest', GOLD, 0, 1.6, 3.05, 2),
+);
+// Umhang: oberer Teil hängt an den Schultern hinten, unterer Teil hängt am oberen; beide drehen sich um X
+// (positive Winkel = nach hinten wehen).
+const capeTop = box('cape_top', LAVENDER, [-4.4, -3.2, -0.35, 4.4, 0, 0], [0, 0, 0]);
+capeTop.position.set(0, 5.8 * U, -3.4 * U);
+const capeBottom = box('cape_bottom', LAVENDER, [-4.6, -3.6, -0.35, 4.6, 0, 0], [0, 0, 0]);
+capeBottom.position.set(0, -3.2 * U, 0);
+capeBottom.add(box('cape_lining', VIOLET, [-4.4, -3.4, 0, 4.4, -0.2, 0.1]));
+capeTop.add(capeBottom);
+fable.add(capeTop);
+body.add(fable);
+
 // ---------- Animationen ----------
 const rad = THREE.MathUtils.degToRad;
 const q = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z))).toArray();
@@ -153,6 +175,8 @@ const idle = new THREE.AnimationClip('idle', 2, [
   rot('arm_R', [0, 1, 2], [[0, 0, 0], [0, 0, -12], [0, 0, 0]]),
   rot('tail_L', [0, 0.5, 1, 1.5, 2], [[-29, 20, 0], [-15, 32, 0], [-29, 20, 0], [-38, 10, 0], [-29, 20, 0]]),
   rot('tail_R', [0, 0.5, 1, 1.5, 2], [[-29, -20, 0], [-38, -10, 0], [-29, -20, 0], [-15, -32, 0], [-29, -20, 0]]),
+  rot('cape_top', [0, 0.5, 1, 1.5, 2], [[5, 0, 0], [9, 0, 2], [6, 0, 0], [10, 0, -2], [5, 0, 0]]),
+  rot('cape_bottom', [0, 0.5, 1, 1.5, 2], [[4, 0, 0], [12, 0, 0], [3, 0, 0], [14, 0, 0], [4, 0, 0]]),
   blink,
   vec('eye_R', 'scale', Array.from(blink.times), [[1, 1, 1], [1, 1, 1], [1, 0.1, 1], [1, 1, 1], [1, 1, 1]]),
 ]);
@@ -241,7 +265,19 @@ const attackOpus = new THREE.AnimationClip('attack_opus', 0.8, [
   ...eyes(K, [[1, 1, 1], [1, 0.3, 1], [1, 0.6, 1], [1, 1.15, 1], [1, 1, 1], [1, 1, 1]]),
 ]);
 
-const CLIPS = [idle, alert, attack, attackOpus, look, place, cheer, sad];
+// attack_fable (0.25 s, einmalig): Superhelden-Stoß – beide Arme nach vorn, Umhang fliegt nach hinten.
+// Fable schießt sehr schnell; der Clip startet bei jedem Schuss neu und wirkt dann wie Dauerfeuer.
+const F = [0, 0.06, 0.25];
+const attackFable = new THREE.AnimationClip('attack_fable', 0.25, [
+  rot('arm_L', F, [[0, -50, 10], [0, -75, 15], [0, -50, 10]]),
+  rot('arm_R', F, [[0, 50, -10], [0, 75, -15], [0, 50, -10]]),
+  vec('body', 'position', F, [[0, BODY_Y, 0.01], [0, BODY_Y, 0.04], [0, BODY_Y, 0.01]]),
+  rot('cape_top', F, [[18, 0, 0], [26, 0, 0], [18, 0, 0]]),
+  rot('cape_bottom', F, [[14, 0, 0], [22, 0, 0], [14, 0, 0]]),
+  ...eyes(F, [[1, 0.7, 1], [1, 0.6, 1], [1, 0.7, 1]]),
+]);
+
+const CLIPS = [idle, alert, attack, attackOpus, attackFable, look, place, cheer, sad];
 
 // ---------- Export ----------
 // GLTFExporter nutzt FileReader aus dem Browser; in Node reicht dieser kleine Ersatz.
