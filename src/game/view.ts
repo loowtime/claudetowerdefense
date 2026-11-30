@@ -13,13 +13,19 @@ import type { Enemy, Game, Tower } from './engine';
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
 const COLORS = { bg: 0x14161c, ground: 0x2f5d3a, path: 0xc9b27c, blocked: 0x444444 };
-// Modellfarben aus CLAUDE.md (gleich wie MODEL_COLORS im Menü): Platzhalter-Türme und Dart-Federn.
+// Modellfarben aus CLAUDE.md (gleich wie MODEL_COLORS im Menü): Platzhalter-Türme und Geschosse.
 const TOWER_COLORS: Record<string, number> = { haiku: 0x8fb8a3, sonnet: 0xd97757, opus: 0xe2b04f, fable: 0xb8a7ff, datacenter: 0x7f8c8d };
-const DART_MODEL = 'assets/fx/dart.glb';
-const DART_FROM = { forward: 0.35, height: 0.42 }; // Abwurfpunkt vor dem Clawd (vgl. socket_muzzle)
-const DART_TO_HEIGHT = 0.3; // Höhe der Gegner
-const DART_ARC = 0.25; // Höhe des Bogens in Tiles
-const DART_SPIN = 18; // Drehung um die eigene Achse, rad/s
+// Geschosse pro Turm-Typ (docs/asset-plan.md); alle anderen Türme werfen Darts.
+// spin "roll": dreht sich um die Flugachse (Dart), "flat": liegt flach und kreiselt um Y (Shuriken).
+type ProjectileKind = { model: string; spin: 'roll' | 'flat'; speed: number; fallback: THREE.BufferGeometry };
+const PROJECTILES: Record<string, ProjectileKind> = {
+  dart: { model: 'assets/fx/dart.glb', spin: 'roll', speed: 18, fallback: new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2) },
+  shuriken: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 25, fallback: new THREE.OctahedronGeometry(0.2, 0).scale(1, 0.15, 1) },
+};
+const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken' };
+const SHOT_FROM = { forward: 0.35, height: 0.42 }; // Abwurfpunkt vor dem Clawd (vgl. socket_muzzle)
+const SHOT_TO_HEIGHT = 0.3; // Höhe der Gegner
+const SHOT_ARC = 0.25; // Höhe des Bogens in Tiles
 const EFFECT_COLORS: Record<Effect, number> = { none: 0xffffff, slow: 0x7fd4ff, splash: 0xe8873a };
 // Stufen-Farbe; multipliziert sich auch mit der Textur echter Modelle.
 const ENEMY_COLORS: Record<string, number> = { ram8: 0xe74c3c, ram16: 0x3498db, ram64: 0x2ecc71, rack: 0xbdc3c7, stargate: 0x8e9eab };
@@ -77,8 +83,8 @@ export class GameView {
   private readonly offEvents: (() => void)[] = [];
   private clock = 0;
   private readonly enemyParts = new Map<string, EnemyPart[]>();
-  private readonly darts: THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
-  private readonly dartTmp = new THREE.Object3D();
+  private readonly projectiles = new Map<string, THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>>();
+  private readonly shotTmp = new THREE.Object3D();
   private readonly hoverTile: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private readonly rangeRing: THREE.Mesh;
   private readonly raycaster = new THREE.Raycaster();
@@ -135,27 +141,26 @@ export class GameView {
       if (def.model) loadModel(loader, def.model).then((gltf) => this.useEnemyModel(type, gltf, def.hide ?? []), () => {});
     }
 
-    // Darts: ein InstancedMesh für alle (Pool fester Größe). Bis das Modell geladen ist, ein schlichter Kegel.
-    this.darts = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(
-      new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2),
-      new THREE.MeshStandardMaterial({ flatShading: true }),
-      MAX_SHOTS,
-    );
-    this.darts.count = 0;
-    this.darts.frustumCulled = false;
-    this.darts.setColorAt(0, this.color.set(0xffffff));
-    this.dartTmp.rotation.order = 'YXZ'; // erst Drehen um die Achse, dann Neigen, dann Richtung
-    this.scene.add(this.darts);
-    loadModel(loader, DART_MODEL)
-      .then((gltf) => {
+    // Geschosse: pro Sorte ein InstancedMesh (Pool fester Größe). Bis das Modell geladen ist, eine schlichte Ersatzform.
+    this.shotTmp.rotation.order = 'YXZ'; // erst Drehen um die eigene Achse, dann Neigen, dann Richtung
+    for (const [name, kind] of Object.entries(PROJECTILES)) {
+      const mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(
+        kind.fallback, new THREE.MeshStandardMaterial({ flatShading: true }), MAX_SHOTS,
+      );
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.setColorAt(0, this.color.set(0xffffff));
+      this.projectiles.set(name, mesh);
+      this.scene.add(mesh);
+      loadModel(loader, kind.model).then((gltf) => {
         let first: THREE.Mesh | undefined;
         gltf.scene.traverse((o) => { if (!first && (o as THREE.Mesh).isMesh) first = o as THREE.Mesh; });
         if (first && !this.disposed) {
-          this.darts.geometry.dispose();
-          this.darts.geometry = first.geometry;
-          this.darts.material = first.material;
+          mesh.geometry = first.geometry; // Ersatzform nicht freigeben: sie ist modulweit geteilt
+          mesh.material = first.material;
         }
       }, () => {});
+    }
 
     this.hoverTile = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45 }));
     this.rangeRing = new THREE.Mesh(
@@ -350,30 +355,39 @@ export class GameView {
     }
   }
 
-  // Darts fliegen vom Clawd zum Gegner: Position aus der Engine, dazu Bogen, Neigung und Drall.
+  // Geschosse fliegen vom Clawd zum Gegner: Position aus der Engine, dazu Bogen, Neigung und Drehung.
   private syncShots() {
-    const shots = this.game.shots;
-    const n = Math.min(shots.length, MAX_SHOTS);
-    const o = this.dartTmp;
-    for (let i = 0; i < n; i++) {
-      const s = shots[i];
+    for (const mesh of this.projectiles.values()) mesh.count = 0;
+    const o = this.shotTmp;
+    for (const s of this.game.shots) {
+      const name = PROJECTILE_OF[s.from.type] ?? 'dart';
+      const kind = PROJECTILES[name];
+      const mesh = this.projectiles.get(name)!;
+      if (mesh.count >= MAX_SHOTS) continue;
+      const i = mesh.count++;
       const left = Math.hypot(s.tx - s.x, s.ty - s.y);
       const total = s.flown + left || 1;
       const p = s.flown / total;
       // Abwurfpunkt liegt vor dem Turm in Blickrichtung; der Versatz schrumpft bis zum Ziel auf 0.
       const facing = this.towerObjects.get(s.from.id)?.facing ?? 0;
-      const off = DART_FROM.forward * (1 - p);
+      const off = SHOT_FROM.forward * (1 - p);
       o.position.set(s.x + Math.sin(facing) * off, 0, s.y + Math.cos(facing) * off);
-      o.position.y = DART_FROM.height + (DART_TO_HEIGHT - DART_FROM.height) * p + DART_ARC * Math.sin(Math.PI * p);
-      const slope = ((DART_TO_HEIGHT - DART_FROM.height) + DART_ARC * Math.PI * Math.cos(Math.PI * p)) / total;
-      o.rotation.set(-Math.atan(slope), Math.atan2(s.tx - s.x, s.ty - s.y), this.clock * DART_SPIN + i);
+      o.position.y = SHOT_FROM.height + (SHOT_TO_HEIGHT - SHOT_FROM.height) * p + SHOT_ARC * Math.sin(Math.PI * p);
+      const spin = this.clock * kind.speed + i;
+      if (kind.spin === 'flat') {
+        o.rotation.set(0, spin, 0);
+      } else {
+        const slope = ((SHOT_TO_HEIGHT - SHOT_FROM.height) + SHOT_ARC * Math.PI * Math.cos(Math.PI * p)) / total;
+        o.rotation.set(-Math.atan(slope), Math.atan2(s.tx - s.x, s.ty - s.y), spin);
+      }
       o.updateMatrix();
-      this.darts.setMatrixAt(i, o.matrix);
-      this.darts.setColorAt(i, this.color.set(TOWER_COLORS[s.from.type] ?? EFFECT_COLORS[s.effect]));
+      mesh.setMatrixAt(i, o.matrix);
+      mesh.setColorAt(i, this.color.set(TOWER_COLORS[s.from.type] ?? EFFECT_COLORS[s.effect]));
     }
-    this.darts.count = n;
-    this.darts.instanceMatrix.needsUpdate = true;
-    if (this.darts.instanceColor) this.darts.instanceColor.needsUpdate = true;
+    for (const mesh of this.projectiles.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   // Gibt alle GPU-Ressourcen dieser Szene frei (beim Verlassen der Map).
