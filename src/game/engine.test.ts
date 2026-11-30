@@ -3,7 +3,7 @@ import { MAPS } from '../shared/content';
 import { Game, sanitizeTower } from './engine';
 
 const run = (game: Game, seconds: number) => { for (let i = 0; i < seconds * 60; i++) game.update(1 / 60); };
-const bugs = (count: number) => () => ({ enemies: [{ type: 'bug', count }] });
+const bugs = (count: number, type = 'ram8') => () => ({ enemies: [{ type, count }] });
 const NUKE = { name: 'Nuke', damage: 500, range: 8, fireRate: 10, cost: 0 };
 
 describe('Engine', () => {
@@ -11,11 +11,11 @@ describe('Engine', () => {
     expect(Object.keys(MAPS).sort()).toEqual(['demo', 'twopaths']);
   });
 
-  test('Bauen: nicht auf dem Pfad, kostet Geld, nicht zu teuer', () => {
+  test('Bauen: nicht auf dem Pfad, kostet Credits, nicht zu teuer', () => {
     const game = new Game(MAPS.demo);
     expect(game.placeTower('haiku', 4, 4)).toBeNull(); // Pfad
     expect(game.placeTower('haiku', 5, 3)).not.toBeNull();
-    expect(game.money).toBe(110);
+    expect(game.credits).toBe(110);
     expect(game.placeTower('haiku', 5, 3)).toBeNull(); // besetzt
     expect(game.placeTower('opus', 6, 3)).toBeNull(); // zu teuer
   });
@@ -28,20 +28,48 @@ describe('Engine', () => {
     expect(game.phase).toBe('over');
   });
 
-  test('Türme töten Gegner, geben Geld, Welle endet', async () => {
+  test('Türme töten Gegner, geben Credits, Welle endet', async () => {
     const game = new Game(MAPS.demo, { waveProvider: bugs(3) });
     game.addTowerType('nuke', NUKE);
     game.placeTower('nuke', 5, 3);
     await game.startWave();
     run(game, 30);
-    expect([game.lives, game.money, game.phase]).toEqual([20, 165, 'build']);
+    expect([game.lives, game.credits, game.phase]).toEqual([20, 153, 'build']);
+  });
+
+  test('Platzen: Rack zerfällt Stufe für Stufe bis 8 GB', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: bugs(1, 'rack') });
+    game.addTowerType('nuke', NUKE);
+    game.placeTower('nuke', 5, 3);
+    const killed: string[] = [];
+    game.events.on('enemyKilled', (e) => killed.push(e.type));
+    await game.startWave();
+    run(game, 30);
+    expect(killed.sort()).toEqual(['rack', 'ram16', 'ram16', 'ram64', 'ram64', 'ram8', 'ram8']);
+    expect([game.lives, game.phase]).toEqual([20, 'build']);
+  });
+
+  test('Rechenzentrum schießt nicht und zahlt Credits pro überstandener Welle', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: bugs(1) });
+    game.addTowerType('nuke', NUKE);
+    game.placeTower('nuke', 5, 3);
+    game.placeTower('datacenter', 0, 0);
+    const fired: string[] = [];
+    game.events.on('towerFired', ({ tower }) => fired.push(tower.type));
+    let income = 0;
+    game.events.on('waveEnd', (e) => (income = e.income));
+    await game.startWave();
+    run(game, 30);
+    expect(fired).not.toContain('datacenter');
+    expect(income).toBe(30);
+    expect(game.credits).toBe(150 - 120 + 1 + 30);
   });
 
   test('Schwierigkeit skaliert Gegner-Leben', async () => {
-    const game = new Game(MAPS.demo, { waveProvider: bugs(1), difficulty: 'hard' });
+    const game = new Game(MAPS.demo, { waveProvider: bugs(1, 'rack'), difficulty: 'hard' });
     await game.startWave();
     game.update(0.01);
-    expect(game.enemies[0].hp).toBeCloseTo(42);
+    expect(game.enemies[0].hp).toBeCloseTo(14);
   });
 
   test('Claude-Werte werden begrenzt, fremde URLs verworfen', () => {
