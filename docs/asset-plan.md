@@ -87,6 +87,11 @@ Optional später: getarnte Variante (nur Sonnet und Fable sehen sie) mit halbtra
 
 **Wichtig beim Gesicht:** Nur eine **gezeichnete Karikatur** im Low-Poly-/Pixel-Stil verwenden, **kein Foto** und keine fotorealistische KI-Kopie. Ein echtes Foto bringt Urheberrechts-Probleme (der Fotograf hat die Rechte) und Probleme mit dem Persönlichkeitsrecht. Eine klar überzeichnete Karikatur ist als Satire deutlich sicherer. Für ein internes Projekt bzw. einen Hackathon ist das unproblematisch. Bei einer öffentlichen Veröffentlichung gilt das Gleiche wie bei Clawd: vorher abklären.
 
+### D2. Rechenzentrum und Dörfer
+- [x] `towers/datacenter.glb` (`npm run assets:datacenter`): Voxel-Servergebäude mit drei Racks und blinkenden LEDs, ✳-Logo, zwei Dach-Lüftern und zwei Lautsprechern. Clips `idle` (0,8 s: Lüfter, LEDs, Lautsprecher wummern, Gebäude staucht sich) und `place` (kracht von oben herunter)
+- [x] Lärm: Im Takt des Wummerns laufen hellblaue Schallringe bis `LOUD_RADIUS` (3 Tiles) über den Boden (`fx.soundWave`)
+- [x] Dörfer (`src/game/village.ts`): Häuser, Menschen, Schafe und Hühner auf freien Feldern abseits des Pfads, gleiche Map = gleiche Dörfer. Wird ein Rechenzentrum in Reichweite gebaut, erschrecken alle (Hüpfer, rotes „!“) und rennen vom Lärm weg bis vom Spielfeld; ein Haus auf dem Bauplatz wird in einer Staubwolke plattgemacht
+
 ### E. Sonstiges
 - Map-Kacheln: Pfad, Boden, Deko (Terminal, Tastatur, Kaffeetasse)
 - UI: 4 Turm-Icons (Render vom 3D-Modell), Währungs-Icon (Token), Leben-Icon

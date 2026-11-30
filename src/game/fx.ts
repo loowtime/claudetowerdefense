@@ -16,6 +16,8 @@ const RAMPS = {
   smoke: ramp(0x4a3c34, 0x5c5048, 0x7a6e66),
   muzzle: ramp(0xd8cfc4, 0xb8aea4, 0x9a908a),
   lavender: ramp(0xffffff, 0xe4dcff, 0xb8a7ff, 0x5a4a9a, 0x000000), // Fable
+  loud: ramp(0xe8fbff, 0x9fe4ff, 0x4aa8d8, 0x1a3a5a, 0x000000), // Schallwellen der Rechenzentren
+  dust: ramp(0xb8a48c, 0x9a8a78, 0x7a6e66),
 };
 
 interface Particle {
@@ -33,7 +35,7 @@ interface Particle {
   spin: number;
 }
 
-const POOL: Record<Kind, number> = { fire: 256, spark: 384, ring: 32, smoke: 256 };
+const POOL: Record<Kind, number> = { fire: 256, spark: 384, ring: 128, smoke: 256 };
 
 export class Effects {
   private readonly meshes = {} as Record<Kind, THREE.InstancedMesh>;
@@ -116,6 +118,25 @@ export class Effects {
       this.spawn('spark', {
         x, y: 0.32, z, vx: Math.cos(a) * 1.8, vy: 1 + Math.random() * 1.5, vz: Math.sin(a) * 1.8,
         gravity: -6, drag: 2, life: 0.25 + Math.random() * 0.15, s0: 0.035, s1: 0.02, ramp: RAMPS.lavender,
+      });
+    }
+  }
+
+  // Lautstärkewelle eines Rechenzentrums: zwei Ringe laufen bis radius über den Boden, ein dritter etwas höher
+  // und kleiner (wirkt wie eine Schallglocke). Leuchtend, verblasst nach außen.
+  soundWave(x: number, z: number, radius: number) {
+    this.spawn('ring', { x, y: 0.03, z, life: 1.1, s0: 0.45, s1: radius, ramp: RAMPS.loud });
+    this.spawn('ring', { x, y: 0.03, z, life: 1.1, delay: 0.12, s0: 0.45, s1: radius * 0.85, ramp: RAMPS.loud });
+    this.spawn('ring', { x, y: 0.55, z, life: 0.8, s0: 0.3, s1: radius * 0.55, ramp: RAMPS.loud });
+  }
+
+  // Staubwolke am Boden, z. B. wenn ein Haus einem Rechenzentrum weichen muss.
+  dust(x: number, z: number) {
+    for (let i = 0; i < 8; i++) {
+      const [dx, , dz] = randomDir();
+      this.spawn('smoke', {
+        x: x + dx * 0.15, y: 0.1, z: z + dz * 0.15, vx: dx * 1.2, vy: 0.3 + Math.random() * 0.4, vz: dz * 1.2, drag: 3,
+        life: 0.7 + Math.random() * 0.3, s0: 0.08, s1: 0.2 + Math.random() * 0.08, shrink: true, ramp: RAMPS.dust,
       });
     }
   }

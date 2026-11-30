@@ -9,6 +9,7 @@ import { ENEMY_TYPES, PROJECTILE_MODELS } from '../shared/content';
 import { AltmanView, RAM_STICKS } from './altman';
 import { ClipPlayer } from './animator';
 import { Effects } from './fx';
+import { LOUD_RADIUS, VillageView, isLoud } from './village';
 import type { Effect } from '../shared/types';
 import type { Game, Tower } from './engine';
 
@@ -53,7 +54,11 @@ interface TowerVisual {
   facing: number;
   restFacing: number; // Richtung zum nächsten Pfadpunkt, wenn kein Gegner in Reichweite ist
   nextLook: number;
+  nextWave: number; // laute Gebäude: Zeitpunkt der nächsten Schallwelle
 }
+// Rechenzentren wummern im Takt ihres idle-Clips (scripts/assets/datacenter.ts, BEAT) und senden dabei eine Schallwelle aus.
+const WAVE_PERIOD = 0.8;
+const PLACE_TIME = 0.5; // Länge des place-Clips: danach beginnt idle und damit der Takt
 const TURN_SPEED = 12; // je größer, desto schneller dreht sich ein Turm zum Ziel
 
 // Ein Loader für das ganze Spiel; Decoder liegen lokal in public/ (kopiert bei npm install).
@@ -99,6 +104,7 @@ export class GameView {
   private readonly projectiles = new Map<string, THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>>();
   private readonly shotTmp = new THREE.Object3D();
   private readonly fx: Effects;
+  private readonly village: VillageView;
   private readonly altman: AltmanView; // RAM-Gegner im Pixel-Look (src/game/altman.ts)
   private readonly hoverTile: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private readonly rangeRing: THREE.Mesh;
@@ -160,6 +166,8 @@ export class GameView {
 
     // Explosionen und Mündungsrauch (Partikel-Pools, siehe fx.ts).
     this.fx = new Effects(this.scene);
+    // Dörfer abseits des Pfads; ihre Bewohner fliehen vor Rechenzentren (village.ts).
+    this.village = new VillageView(this.scene, game, (x, z) => this.fx.dust(x, z));
 
     // Geschosse: pro Sorte ein InstancedMesh (Pool fester Größe). Bis das Modell geladen ist, eine schlichte Ersatzform.
     this.shotTmp.rotation.order = 'YXZ'; // erst Drehen um die eigene Achse, dann Neigen, dann Richtung
@@ -214,6 +222,7 @@ export class GameView {
         if (effect === 'splash') this.fx.explosion(x, y, SPLASH_RADIUS);
         else if (PROJECTILE_OF[tower.type] === 'star') this.fx.sparkle(x, y);
       }),
+      game.events.on('towerPlaced', (t) => this.village.onTowerPlaced(t)),
       game.events.on('waveEnd', () => all('cheer')),
       game.events.on('victory', () => all('cheer')),
       game.events.on('gameOver', () => all('sad', { hold: true })),
@@ -257,6 +266,7 @@ export class GameView {
     this.syncEnemies();
     this.altman.sync(this.game.enemies, this.clock, this.camera, dt);
     this.syncShots();
+    this.village.update(dt);
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -282,6 +292,12 @@ export class GameView {
       v.obj.rotation.y = v.facing;
       const hover = HOVER[t.type];
       if (hover) v.obj.position.y = hover + Math.sin(this.clock * 2.2 + t.id) * 0.035;
+      // Laute Gebäude (Rechenzentrum): Schallwelle bei jedem Wummern.
+      if (dt > 0 && isLoud(t.def) && this.clock >= v.nextWave) {
+        this.fx.soundWave(t.x, t.y, LOUD_RADIUS);
+        v.nextWave += WAVE_PERIOD;
+        if (v.nextWave < this.clock) v.nextWave = this.clock + WAVE_PERIOD; // nach langer Pause nicht nachholen
+      }
       if (!v.anim) continue;
       v.anim.loop(target && this.game.phase === 'wave' ? 'alert' : 'idle');
       if (!target && !v.anim.busy && this.clock > v.nextLook) {
@@ -296,7 +312,7 @@ export class GameView {
     const placeholder = new THREE.Mesh(this.towerGeometry, this.towerMaterial(t));
     placeholder.position.set(t.x, 0, t.y);
     const facing = this.facePath(t);
-    const v: TowerVisual = { obj: placeholder, anim: null, facing, restFacing: facing, nextLook: this.clock + 2 + Math.random() * 6 };
+    const v: TowerVisual = { obj: placeholder, anim: null, facing, restFacing: facing, nextLook: this.clock + 2 + Math.random() * 6, nextWave: this.clock + PLACE_TIME };
     this.scene.add(placeholder);
     this.towerObjects.set(t.id, v);
     if (t.def.model) {
@@ -315,6 +331,7 @@ export class GameView {
             v.anim = new ClipPlayer(obj, gltf.animations);
             v.anim.loop('idle');
             v.anim.play('place');
+            v.nextWave = this.clock + PLACE_TIME; // Schallwellen im Takt des idle-Clips
           }
         }, () => {});
     }
