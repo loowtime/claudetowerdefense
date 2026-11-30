@@ -16,7 +16,6 @@ export class GameSession {
   private readonly state: GameState;
   private stateDirty = true;
   private readonly offBus: (() => void)[] = [];
-  private lastCredits = NaN; // NaN: erster Frame meldet den Startwert
 
   constructor(renderer: THREE.WebGLRenderer, loader: GLTFLoader, map: MapDef, difficulty: Difficulty) {
     this.game = new Game(map, { difficulty });
@@ -90,7 +89,6 @@ export class GameSession {
     this.view.setHover(this.hover, this.selected);
     this.view.render(this.paused ? 0 : dt);
     const g = this.game;
-    if (g.credits !== this.lastCredits) bus.emit('game:credits', { credits: (this.lastCredits = g.credits) });
     this.syncState();
   }
 

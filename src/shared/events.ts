@@ -22,7 +22,6 @@ export type AppEvents = {
   'game:waveStart': { wave: number; taunt: string };
   // creditsEarned/creditsSpent: API-Credits dieser Partie, z. B. für Shop-Belohnung und Erfolge im Menü.
   'game:over': { won: boolean; wave: number; creditsEarned: number; creditsSpent: number };
-  'game:credits': { credits: number }; // aktueller Kontostand, bei jeder Änderung (für das HUD im Menü)
   'game:state': GameState; // Spiel-HUD (src/menu/hud.ts)
   'menu:selectTower': { id: string }; // Klick im Turm-Dock
   'menu:startWave': void; // Welle-Button im HUD (wie Leertaste)

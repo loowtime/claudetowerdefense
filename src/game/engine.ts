@@ -4,10 +4,10 @@ import { EventBus } from '../shared/events';
 import type { Difficulty, Effect, EnemyDef, MapDef, TowerDef } from '../shared/types';
 
 const EFFECTS: Effect[] = ['none', 'slow', 'splash'];
-const SPAWN_INTERVAL = 0.8;
+export const SPAWN_INTERVAL = 0.8;
 const SLOW_FACTOR = 0.5;
 const SLOW_TIME = 2;
-const SPLASH_RADIUS = 1;
+export const SPLASH_RADIUS = 1; // auch Größe der Explosion in view.ts
 const DART_SPEED = 7; // Tiles pro Sekunde
 const DIFFICULTY_HP: Record<Difficulty, number> = { easy: 0.7, normal: 1, hard: 1.4 };
 

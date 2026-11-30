@@ -11,6 +11,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Enemy } from './engine';
 
 /** RAM-Riegel pro Gegnertyp. Nur diese Typen zeichnet AltmanView, alle anderen weiter view.ts. */
+/** Abstand der Riegel auf dem Pfad; spacing in content.ts muss dazu passen (Test in engine.test.ts). */
+export const RAM_GAP = 0.75;
 export const RAM_STICKS: Record<string, number> = { ram64: 3, ram16: 2, ram8: 1, altman: 0, rack: 3, stargate: 3 };
 /** Stärkere Stufen: rotes Shirt, schwarzer RAM. Größe kommt über scale aus content.ts. */
 const STRONG = new Set(['rack', 'stargate']);
@@ -93,7 +95,6 @@ const SHIRT_H = 24;
 const SHIRT_DEPTH = 9;
 const MODEL_SCALE = 0.72; // Gesamtgröße im Spiel (1 Tile = 1)
 const HOVER = 0.1; // Saum über dem Boden
-const RAM_GAP = 0.75; // Abstand der Riegel auf dem Pfad (passt zu spacing in content.ts)
 const RAM_HEIGHT = 0.5;
 const MAX = 512;
 const MAX_PARTICLES = 800;
@@ -224,9 +225,14 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
   return m;
 }
 
-/** Punkt auf dem Engine-Pfad bei Strecke d (gleiche Rechnung wie pointAt in engine.ts). */
+/** Punkt auf dem Engine-Pfad bei Strecke d (gleiche Rechnung wie pointAt in engine.ts).
+ *  d < 0 (Riegel eines gerade gespawnten Gegners): vor dem Pfadanfang in Richtung des ersten Segments verlängert,
+ *  damit die Riegel nicht alle auf einem Punkt quer stehen. */
 function pointAt(path: Enemy['path'], d: number, out: THREE.Vector3) {
-  d = Math.max(0, d);
+  if (d < 0) {
+    const a = path.pts[0], b = path.pts[1], len = path.lens[0] || 1;
+    return out.set(a.x + ((b.x - a.x) / len) * d, 0, a.y + ((b.y - a.y) / len) * d);
+  }
   for (let i = 0; i < path.lens.length; i++) {
     if (d <= path.lens[i]) {
       const t = path.lens[i] ? d / path.lens[i] : 0;

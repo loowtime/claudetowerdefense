@@ -11,6 +11,7 @@ import { ClipPlayer } from './animator';
 import { Effects } from './fx';
 import type { Effect } from '../shared/types';
 import type { Enemy, Game, Tower } from './engine';
+import { SPLASH_RADIUS } from './engine';
 import { createMapScene, type MapScene } from './map/mapScene';
 import { Crowd } from './crowd';
 import { dataCenter } from './map/props/desert/dataCenter';
@@ -18,7 +19,7 @@ import { dataCenter } from './map/props/desert/dataCenter';
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
 const COLORS = { bg: 0x14161c, ground: 0x2f5d3a, path: 0xc9b27c, blocked: 0x444444 };
-// Modellfarben aus CLAUDE.md (gleich wie MODEL_COLORS im Menü): Platzhalter-Türme und Geschosse.
+// Modellfarben aus CLAUDE.md (Palette): Platzhalter-Türme und Geschosse.
 const TOWER_COLORS: Record<string, number> = { haiku: 0x8fb8a3, sonnet: 0xd97757, opus: 0xe2b04f, fable: 0xb8a7ff, datacenter: 0x7f8c8d };
 // Geschosse pro Turm-Typ (docs/asset-plan.md); alle anderen Türme werfen Darts.
 // spin "roll": dreht sich um die Flugachse (Dart), "flat": liegt flach und kreiselt um Y (Shuriken).
@@ -40,7 +41,6 @@ const PROJECTILES: Record<string, ProjectileKind> = {
   star: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 30, arc: 0.06, from: [0, 0.42 + HOVER.fable, 0.4], scale: 0.5, fallback: new THREE.OctahedronGeometry(0.1, 0).scale(1, 0.15, 1) },
 };
 const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken', opus: 'bomb', fable: 'star' };
-const SPLASH_RADIUS = 1; // wie in der Engine: so groß wird die Explosion
 const SHOT_TO_HEIGHT = 0.3; // Höhe der Gegner
 const EFFECT_COLORS: Record<Effect, number> = { none: 0xffffff, slow: 0x7fd4ff, splash: 0xe8873a };
 // Stufen-Farbe; multipliziert sich auch mit der Textur echter Modelle.
@@ -285,14 +285,15 @@ export class GameView {
   resize() {
     const w = this.renderer.domElement.clientWidth || innerWidth;
     const h = this.renderer.domElement.clientHeight || innerHeight;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.fitCamera();
+    if (!w || !h) return; // minimiertes Fenster: Kamera behalten statt aspect NaN/Infinity
+    this.fitCamera(w / h);
   }
 
   // Kamera so nah wie möglich, ohne dass eine Kartenecke aus dem Bild fällt (Blickwinkel bleibt gleich).
-  // CAMERA_MARGIN lässt Platz für HUD oben und Turm-Dock unten.
-  private fitCamera() {
+  // CAMERA_MARGIN lässt Platz für HUD oben und Turm-Dock unten. Auch für die Kartenfotos im Menü (main.ts).
+  fitCamera(aspect: number) {
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
     const { cols, rows } = this.game;
     const center = new THREE.Vector3(cols / 2, 0, rows / 2);
     const dir = new THREE.Vector3(0, 1.1, 0.8).normalize();

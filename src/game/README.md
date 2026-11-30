@@ -58,13 +58,13 @@ Alles von außen (Map, Claude) läuft durch `sanitizeTower` / `sanitizeWave` und
 |---|---|---|
 | `menu:start` | `{ mapId, difficulty }` | Menü → Spiel |
 | `menu:quit` | – | Menü → Spiel (Partie beenden, Speicher freigeben) |
+| `menu:preview` | `{ mapId }` | Menü → Vorschau in main.ts (Kartenwahl) |
 | `game:pause` / `game:resume` | – | Menü → Spiel |
 | `game:waveStart` | `{ wave, taunt }` | Spiel → Menü |
 | `game:over` | `{ won, wave, creditsEarned, creditsSpent }` | Spiel → Menü |
 | `game:state` | `{ lives, credits, wave, waves, phase, enemiesLeft, selected, towers }` | Spiel → Menü (HUD, nur bei Änderung) |
 | `menu:selectTower` | `{ id }` | Menü → Spiel (Klick im Turm-Dock) |
 | `menu:startWave` | – | Menü → Spiel (Welle-Button, wie Leertaste) |
-| `game:credits` | `{ credits }` (bei jeder Änderung, auch beim Start) | Spiel → Menü |
 
 ```ts
 import { bus } from '../shared/events';

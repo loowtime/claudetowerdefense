@@ -30,3 +30,6 @@ const files = import.meta.glob<MapDef>('./maps/*.json', { eager: true, import: '
 export const MAPS: Record<string, MapDef> = Object.fromEntries(
   Object.entries(files).map(([path, map]) => [path.replace(/^.*\/|\.json$/g, ''), withTerrain(map)]),
 );
+
+/** Karte, die Menü-Vorschau und Kartenwahl beim Start zeigen. */
+export const DEFAULT_MAP = MAPS.sanfrancisco ? 'sanfrancisco' : Object.keys(MAPS)[0];
