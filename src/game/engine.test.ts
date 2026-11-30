@@ -1,0 +1,70 @@
+import { describe, expect, test } from 'vitest';
+import { MAPS } from '../shared/content';
+import { Game, sanitizeTower } from './engine';
+
+const run = (game: Game, seconds: number) => { for (let i = 0; i < seconds * 60; i++) game.update(1 / 60); };
+const bugs = (count: number) => () => ({ enemies: [{ type: 'bug', count }] });
+const NUKE = { name: 'Nuke', damage: 500, range: 8, fireRate: 10, cost: 0 };
+
+describe('Engine', () => {
+  test('Maps werden aus src/shared/maps geladen', () => {
+    expect(Object.keys(MAPS).sort()).toEqual(['demo', 'twopaths']);
+  });
+
+  test('Bauen: nicht auf dem Pfad, kostet Geld, nicht zu teuer', () => {
+    const game = new Game(MAPS.demo);
+    expect(game.placeTower('haiku', 4, 4)).toBeNull(); // Pfad
+    expect(game.placeTower('haiku', 5, 3)).not.toBeNull();
+    expect(game.money).toBe(110);
+    expect(game.placeTower('haiku', 5, 3)).toBeNull(); // besetzt
+    expect(game.placeTower('opus', 6, 3)).toBeNull(); // zu teuer
+  });
+
+  test('Gegner ohne Türme laufen durch, bis Game Over', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: bugs(25) });
+    await game.startWave();
+    run(game, 60);
+    expect(game.lives).toBe(0);
+    expect(game.phase).toBe('over');
+  });
+
+  test('Türme töten Gegner, geben Geld, Welle endet', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: bugs(3) });
+    game.addTowerType('nuke', NUKE);
+    game.placeTower('nuke', 5, 3);
+    await game.startWave();
+    run(game, 30);
+    expect([game.lives, game.money, game.phase]).toEqual([20, 165, 'build']);
+  });
+
+  test('Schwierigkeit skaliert Gegner-Leben', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: bugs(1), difficulty: 'hard' });
+    await game.startWave();
+    game.update(0.01);
+    expect(game.enemies[0].hp).toBeCloseTo(42);
+  });
+
+  test('Claude-Werte werden begrenzt, fremde URLs verworfen', () => {
+    const t = sanitizeTower({ name: 'OP', damage: 9999, range: -5, fireRate: 'viel', effect: 'rm -rf', cost: -1, model: 'https://evil.example/x.glb' });
+    expect(t).toMatchObject({ damage: 500, range: 0.5, fireRate: 1, effect: 'none', cost: 0, model: undefined });
+    expect(sanitizeTower({ model: 'assets/towers/opus.glb' }).model).toBe('assets/towers/opus.glb');
+    expect(sanitizeTower({ model: 'assets/../secret.glb' }).model).toBeUndefined();
+  });
+
+  test('Fehlerhafter Provider -> Ersatzwelle', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: () => { throw new Error('API down'); } });
+    expect(await game.startWave()).toBe(true);
+    expect(game.spawnQueue.length).toBeGreaterThan(0);
+  });
+
+  test('Map mit festen Wellen und zwei Pfaden ist gewinnbar', async () => {
+    const game = new Game(MAPS.twopaths);
+    game.addTowerType('nuke', NUKE);
+    game.placeTower('nuke', 4, 4);
+    for (let w = 0; w < 3; w++) {
+      await game.startWave();
+      run(game, 40);
+    }
+    expect([game.phase, game.lives]).toEqual(['won', 10]);
+  });
+});

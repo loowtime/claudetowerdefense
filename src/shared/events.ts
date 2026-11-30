@@ -1,0 +1,31 @@
+// Schnittstelle Menü <-> Spiel. Menü und Spiel kennen sich nicht, nur diese Events.
+import type { Difficulty } from './types';
+
+export type AppEvents = {
+  'menu:start': { mapId: string; difficulty: Difficulty };
+  'menu:quit': void; // zurück ins Hauptmenü, Spiel wird beendet
+  'game:pause': void;
+  'game:resume': void;
+  'game:waveStart': { wave: number; taunt: string };
+  'game:over': { won: boolean; wave: number };
+};
+
+type Args<T> = T extends void ? [] : [T];
+
+export class EventBus<E extends Record<string, unknown>> {
+  private handlers: { [K in keyof E]?: ((data: E[K]) => void)[] } = {};
+
+  // Gibt eine Funktion zum Abmelden zurück.
+  on<K extends keyof E>(event: K, fn: (data: E[K]) => void): () => void {
+    (this.handlers[event] ??= []).push(fn);
+    return () => {
+      this.handlers[event] = this.handlers[event]?.filter((h) => h !== fn);
+    };
+  }
+
+  emit<K extends keyof E>(event: K, ...args: Args<E[K]>): void {
+    for (const fn of this.handlers[event] ?? []) fn(args[0] as E[K]);
+  }
+}
+
+export const bus = new EventBus<AppEvents>();
