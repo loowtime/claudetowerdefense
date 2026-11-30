@@ -61,7 +61,7 @@ export class GameSession {
     const towers = Object.entries(g.towerTypes)
       .map(([id, d], i) => `${i + 1}:${d.name}(${d.cost})${id === this.selected ? '*' : ''}`)
       .join(' ');
-    const text = `Leben ${g.lives} | Geld ${g.money} | Welle ${g.waveNumber} | ${this.paused ? 'pause' : g.phase}\n${towers} | Leertaste = Welle${this.taunt ? `\n„${this.taunt}“` : ''}`;
+    const text = `Leben ${g.lives} | Credits ${g.credits} | Welle ${g.waveNumber} | ${this.paused ? 'pause' : g.phase}\n${towers} | Leertaste = Welle${this.taunt ? `\n„${this.taunt}“` : ''}`;
     if (text !== this.hudText) this.hud.textContent = this.hudText = text;
   }
 

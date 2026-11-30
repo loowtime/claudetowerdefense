@@ -11,6 +11,7 @@ export interface TowerDef {
   fireRate: number; // Schüsse pro Sekunde
   effect: Effect;
   cost: number;
+  income?: number; // API-Credits pro überstandener Welle (Rechenzentrum)
   model?: string; // z. B. "assets/towers/opus.glb"; ohne: Platzhalter
 }
 
@@ -19,7 +20,10 @@ export interface EnemyDef {
   speed: number;
   reward: number;
   damage: number; // Leben, die ein durchgekommener Gegner kostet
+  children?: { type: string; count: number }; // fällt beim Platzen heraus
+  scale?: number;
   model?: string;
+  hide?: string[]; // Knoten im Modell ausblenden, z. B. ["ram_2", "ram_3", "ram_4"]
 }
 
 export interface WaveDef {
@@ -31,7 +35,7 @@ export interface MapDef {
   name: string;
   cols: number;
   rows: number;
-  startMoney?: number;
+  startCredits?: number;
   lives?: number;
   paths: [number, number][][]; // Wegpunkte [Spalte, Zeile], dürfen außerhalb der Karte beginnen/enden
   blocked?: [number, number][];

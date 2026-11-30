@@ -37,8 +37,9 @@ export interface Shot { from: Tower; target: Enemy; x: number; y: number; tx: nu
 
 export type GameEvents = {
   towerPlaced: Tower;
+  towerFired: { tower: Tower; target: Enemy };
   waveStart: { number: number; wave: { taunt: string; enemies: ResolvedGroup[] } };
-  waveEnd: { number: number };
+  waveEnd: { number: number; income: number };
   enemyKilled: Enemy;
   enemyLeaked: Enemy;
   gameOver: void;
@@ -59,6 +60,7 @@ export function sanitizeTower(raw: unknown): TowerDef {
     fireRate: clamp(d.fireRate, 0.1, 10, 1),
     effect: EFFECTS.includes(d.effect as Effect) ? (d.effect as Effect) : 'none',
     cost: clamp(d.cost, 0, 10000, 100),
+    income: clamp(d.income, 0, 500, 0),
     model: assetPath(d.model),
   };
 }
@@ -70,7 +72,7 @@ export function sanitizeWave(raw: unknown): { taunt: string; enemies: ResolvedGr
     taunt: typeof w.taunt === 'string' ? w.taunt.slice(0, 200) : '',
     enemies: groups.slice(0, 20).map((g) => {
       const d = loose(g);
-      const type = typeof d.type === 'string' && ENEMY_TYPES[d.type] ? d.type : 'bug';
+      const type = typeof d.type === 'string' && ENEMY_TYPES[d.type] ? d.type : 'ram8';
       const base = ENEMY_TYPES[type];
       return {
         ...base,
@@ -85,7 +87,12 @@ export function sanitizeWave(raw: unknown): { taunt: string; enemies: ResolvedGr
 
 // Ersatz, wenn die Map keine Wellen hat oder der Provider (Claude) ausfällt.
 export function fallbackWave(n: number) {
-  return { enemies: [{ type: 'bug', count: 4 + n * 2, hp: 30 * (1 + (n - 1) * 0.3) }], taunt: '' };
+  const enemies = [{ type: 'ram8', count: 6 + n * 2 }];
+  if (n >= 3) enemies.push({ type: 'ram16', count: n * 2 });
+  if (n >= 5) enemies.push({ type: 'ram64', count: n });
+  if (n >= 8) enemies.push({ type: 'rack', count: n - 6 });
+  if (n % 10 === 0) enemies.push({ type: 'stargate', count: n / 10 });
+  return { enemies, taunt: '' };
 }
 
 function buildPath(points: [number, number][]): Path {
@@ -117,7 +124,7 @@ export class Game {
   readonly blocked: Set<string>;
   readonly pathTiles = new Set<string>();
   readonly towerTypes: Record<string, TowerDef> = {};
-  money: number;
+  credits: number;
   lives: number;
   enemies: Enemy[] = [];
   towers: Tower[] = [];
@@ -151,7 +158,7 @@ export class Game {
       }
     }
     for (const [id, def] of Object.entries({ ...TOWER_TYPES, ...map.towers })) this.addTowerType(id, def);
-    this.money = map.startMoney ?? 150;
+    this.credits = map.startCredits ?? 150;
     this.lives = map.lives ?? 20;
     this.hpFactor = DIFFICULTY_HP[opts.difficulty ?? 'normal'] ?? 1;
     const waves = map.waves;
@@ -167,10 +174,11 @@ export class Game {
     return this.towers.find((t) => t.c === c && t.r === r);
   }
 
-  // Gebaut wird nur direkt neben dem Pfad (auch diagonal), nie auf ihm.
-  canBuild(c: number, r: number) {
+  // Nie auf dem Pfad. Schießende Türme nur direkt daneben (auch diagonal); Gebäude ohne Schaden (Rechenzentrum) überall.
+  canBuild(c: number, r: number, def?: TowerDef) {
     return c >= 0 && r >= 0 && c < this.cols && r < this.rows &&
-      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r) && this.nextToPath(c, r);
+      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r) &&
+      (def?.damage === 0 || this.nextToPath(c, r));
   }
 
   nextToPath(c: number, r: number) {
@@ -182,8 +190,8 @@ export class Game {
 
   placeTower(typeId: string, c: number, r: number): Tower | null {
     const def = this.towerTypes[typeId];
-    if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r) || this.money < def.cost) return null;
-    this.money -= def.cost;
+    if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r, def) || this.credits < def.cost) return null;
+    this.credits -= def.cost;
     const tower = { id: this.nextId++, type: typeId, def, c, r, x: c + 0.5, y: r + 0.5, cooldown: 0 };
     this.towers.push(tower);
     this.events.emit('towerPlaced', tower);
@@ -194,7 +202,7 @@ export class Game {
   snapshot() {
     return {
       map: { name: this.map.name, cols: this.cols, rows: this.rows, paths: this.map.paths },
-      wave: this.waveNumber, money: this.money, lives: this.lives,
+      wave: this.waveNumber, credits: this.credits, lives: this.lives,
       towers: this.towers.map(({ type, c, r, def }) => ({ type, c, r, ...def })),
     };
   }
@@ -239,9 +247,8 @@ export class Game {
 
     while (this.spawnQueue.length && this.spawnQueue[0].at <= this.time) {
       const { group, path } = this.spawnQueue.shift()!;
-      const { count: _, ...stats } = group;
-      const hp = stats.hp * this.hpFactor;
-      this.enemies.push({ ...stats, id: this.nextId++, hp, maxHp: hp, path, d: 0, slowUntil: 0, leaked: false, ...pointAt(path, 0) });
+      const { count: _, type, ...def } = group;
+      this.enemies.push(this.spawn(type, def, path, 0));
     }
 
     for (const e of this.enemies) {
@@ -255,6 +262,7 @@ export class Game {
     }
 
     for (const t of this.towers) {
+      if (!t.def.damage) continue; // z. B. Rechenzentrum: schießt nicht
       t.cooldown -= dt;
       if (t.cooldown > 0) continue;
       let target: Enemy | null = null;
@@ -264,6 +272,7 @@ export class Game {
       if (!target) continue;
       t.cooldown = 1 / t.def.fireRate;
       this.shots.push({ from: t, target, x: t.x, y: t.y, tx: target.x, ty: target.y, flown: 0, effect: t.def.effect });
+      this.events.emit('towerFired', { tower: t, target });
     }
 
     // Darts fliegen zum Ziel; Schaden gibt es erst beim Ankommen.
@@ -281,13 +290,19 @@ export class Game {
       return true;
     });
 
+    const popped: Enemy[] = [];
     this.enemies = this.enemies.filter((e) => {
       if (e.leaked) return false;
       if (e.hp > 0) return true;
-      this.money += e.reward;
+      this.credits += e.reward;
       this.events.emit('enemyKilled', e);
+      const kids = e.children;
+      const def = kids && ENEMY_TYPES[kids.type];
+      // Kinder leicht versetzt nach hinten, damit sie nicht exakt übereinander liegen.
+      if (def) for (let k = 0; k < kids.count; k++) popped.push(this.spawn(kids.type, def, e.path, Math.max(0, e.d - k * 0.15)));
       return false;
     });
+    this.enemies.push(...popped);
 
     if (this.lives <= 0) {
       this.lives = 0;
@@ -295,9 +310,17 @@ export class Game {
       this.events.emit('gameOver');
     } else if (this.phase === 'wave' && !this.spawnQueue.length && !this.enemies.length) {
       this.phase = 'build';
-      this.events.emit('waveEnd', { number: this.waveNumber });
+      // Rechenzentren zahlen pro überstandener Welle, nicht pro Sekunde (sonst lohnt Warten vor der Welle).
+      const income = this.towers.reduce((sum, t) => sum + (t.def.income ?? 0), 0);
+      this.credits += income;
+      this.events.emit('waveEnd', { number: this.waveNumber, income });
       if (this.waveNumber >= this.finiteWaves) this.win();
     }
+  }
+
+  private spawn(type: string, def: EnemyDef, path: Path, d: number): Enemy {
+    const hp = def.hp * this.hpFactor;
+    return { ...def, type, id: this.nextId++, hp, maxHp: hp, path, d, slowUntil: 0, leaked: false, ...pointAt(path, d) };
   }
 
   // Treffer bei (x, y). Ein Einzelziel, das schon tot oder durch ist, bekommt nichts mehr ab.
