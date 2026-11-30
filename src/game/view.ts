@@ -10,7 +10,7 @@ import { AltmanView, RAM_STICKS } from './altman';
 import { ClipPlayer } from './animator';
 import { Effects } from './fx';
 import type { Effect } from '../shared/types';
-import type { Enemy, Game, Tower } from './engine';
+import type { Game, Tower } from './engine';
 
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
@@ -176,7 +176,7 @@ export class GameView {
         let first: THREE.Mesh | undefined;
         gltf.scene.traverse((o) => { if (!first && (o as THREE.Mesh).isMesh) first = o as THREE.Mesh; });
         if (first && !this.disposed) {
-          mesh.geometry = first.geometry; // Ersatzform nicht freigeben: sie ist modulweit geteilt
+          mesh.geometry = first.geometry;
           mesh.material = first.material;
         }
       }, () => {});
@@ -273,8 +273,8 @@ export class GameView {
     for (const t of this.game.towers) {
       let v = this.towerObjects.get(t.id);
       if (!v) v = this.addTower(t);
-      // Blick zum Gegner, den der Turm gerade beschießt (gleiche Wahl wie in der Engine), sonst zum Pfad.
-      const target = this.targetOf(t);
+      // Blick zum Gegner, auf den der Turm laut Engine zielt, sonst zum Pfad.
+      const target = t.target && t.target.hp > 0 && !t.target.leaked ? t.target : null;
       const goal = target ? Math.atan2(target.x - t.x, target.y - t.y) : v.restFacing;
       v.facing += wrapAngle(goal - v.facing) * (dt > 0 ? turn : 0);
       v.obj.rotation.y = v.facing;
@@ -333,14 +333,6 @@ export class GameView {
       }
     }
     return Math.atan2(bx - t.x, by - t.y);
-  }
-
-  private targetOf(t: Tower): Enemy | null {
-    let target: Enemy | null = null;
-    for (const e of this.game.enemies) {
-      if (e.hp > 0 && !e.leaked && Math.hypot(e.x - t.x, e.y - t.y) <= t.def.range && (!target || e.d > target.d)) target = e;
-    }
-    return target;
   }
 
   // Jedes sichtbare Mesh des Modells wird ein eigenes InstancedMesh; "hide" blendet Teile (z. B. RAM-Riegel) aus.
