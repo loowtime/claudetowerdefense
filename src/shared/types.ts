@@ -13,6 +13,7 @@ export interface TowerDef {
   cost: number;
   income?: number; // API-Credits pro überstandener Welle (Rechenzentrum)
   model?: string; // z. B. "assets/towers/opus.glb"; ohne: Platzhalter
+  size?: [number, number]; // Grundfläche in Tiles (Breite x Tiefe), Standard [1, 1]; c/r = linke obere Tile
 }
 
 export interface EnemyDef {

@@ -33,7 +33,20 @@ describe('Engine', () => {
     expect(game.placeTower('haiku', 5, 1)).not.toBeNull(); // nur diagonal neben dem Pfad (Ecke)
   });
 
-  test('Darts fliegen erst zum Ziel, dann gibt es Schaden', async () => {
+  test('Rechenzentrum belegt 2×1 Tiles und braucht beide frei', () => {
+    const game = new Game(MAPS.sanfrancisco);
+    game.credits = 1000;
+    expect(game.canBuild(22, 9, game.towerTypes.datacenter)).toBe(false); // rechte Hälfte frei, linke nicht
+    const dc = game.placeTower('datacenter', 23, 9);
+    expect(dc).not.toBeNull();
+    expect([dc!.x, dc!.y]).toEqual([24, 9.5]); // Mitte der Grundfläche
+    expect(game.towerAt(24, 9)).toBe(dc); // rechte Hälfte ist auch belegt
+    expect(game.placeTower('haiku', 24, 9)).toBeNull();
+    expect(game.placeTower('datacenter', 24, 9)).toBeNull(); // würde die rechte Hälfte überlappen
+    expect(game.canBuild(25, 7, game.towerTypes.datacenter)).toBe(false); // Deko-Rechenzentrum auf der Karte
+  });
+
+    test('Darts fliegen erst zum Ziel, dann gibt es Schaden', async () => {
     const game = new Game(MAPS.demo, { waveProvider: bugs(1) });
     game.placeTower('haiku', 3, 3);
     await game.startWave();

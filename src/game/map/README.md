@@ -19,7 +19,7 @@ Maps können optional **Gelände-Zonen** und **Deko-Objekte** haben. Beispiel: `
 | `props/bay.ts` | goldenGate, bayBridge, alcatraz, sailboat, lighthouse |
 | `props/city.ts` | claudeHQ, hill, paintedLadies, pyramidTower, houses, cableCar, tree, palm |
 | `props/details.ts` | kleine Details: Dörfer, Autos, Vögel, Menschen … |
-| `props/playerDataCenter.ts` | Look des Rechenzentrums, das der Spieler baut (blinkt) |
+| `props/desert/dataCenter.ts` | Serverhalle 2×1: Deko auf der Karte und Look des Rechenzentrums, das der Spieler baut |
 
 **Ein Prop** ist eine Funktion `(ctx) => { object, update? }`. `object` wird mit der Mitte der Grundfläche auf
 `ctx.center` (Boden y = 0) gesetzt und um `ctx.rot` × 90° gedreht. Größe 1 Tile = 1 Einheit, Grundfläche `ctx.w` × `ctx.h`.
