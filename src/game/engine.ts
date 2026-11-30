@@ -137,7 +137,7 @@ export class Game {
   time = 0;
   private nextId = 1;
   private readonly hpFactor: number;
-  private readonly finiteWaves: number;
+  readonly finiteWaves: number; // Infinity = endlos
   private readonly waveProvider: WaveProvider;
 
   constructor(map: MapDef, opts: { waveProvider?: WaveProvider; difficulty?: Difficulty } = {}) {

@@ -4,6 +4,7 @@ import { GameSession } from './game/session';
 import { createLoader } from './game/view';
 import { atLeast, preloadModels, TOWER_MODEL_URL } from './menu/assets';
 import { createDiorama } from './menu/background';
+import { Hud } from './menu/hud';
 import { Menu } from './menu/menu';
 import { MAPS } from './shared/content';
 import { bus } from './shared/events';
@@ -16,6 +17,13 @@ const loader = createLoader(renderer);
 
 let session: GameSession | null = null;
 let last = 0;
+
+/** Sekunden seit dem letzten Frame. Der erste rAF-Zeitstempel kann vor performance.now() liegen, daher nie negativ. */
+function frameDt(now: number) {
+  const dt = Math.min(Math.max(0, (now - last) / 1000), 0.1);
+  last = now;
+  return dt;
+}
 
 // Menü-Hintergrund: läuft nur, solange keine Partie läuft
 const menuCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
@@ -42,8 +50,7 @@ function showMenuBackground() {
   }
   last = performance.now();
   renderer.setAnimationLoop((now) => {
-    const dt = Math.min((now - last) / 1000, 0.1);
-    last = now;
+    const dt = frameDt(now);
     if (!reduceMotion.matches) orbit += dt * 0.035;
     diorama!.update(dt);
     menuCamera.position.set(Math.cos(orbit) * 30, 15, Math.sin(orbit) * 30);
@@ -68,8 +75,7 @@ bus.on('menu:start', ({ mapId, difficulty }) => {
   session = new GameSession(renderer, loader, map, difficulty);
   last = performance.now();
   renderer.setAnimationLoop((now) => {
-    session?.frame((now - last) / 1000);
-    last = now;
+    session?.frame(frameDt(now));
   });
 });
 bus.on('menu:quit', () => {
@@ -79,6 +85,7 @@ bus.on('menu:quit', () => {
 bus.on('game:pause', () => { if (session) session.paused = true; });
 bus.on('game:resume', () => { if (session) session.paused = false; });
 
+new Hud(document.querySelector<HTMLElement>('#hud')!, bus);
 const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
 
 // Direktstart ohne Menü fürs Testen: ?map=<id>
