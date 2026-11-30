@@ -2,6 +2,8 @@
 
 Stand: 30.11.2026 · Ziel: Mit wenig Zeit 4 spielbare Claude-Türme (Haiku, Sonnet, Opus, Fable) plus Gegner in 3D mit Animationen
 
+> **Umsetzungsstand:** Alle 4 Türme sind gebaut und im Spiel. Abschnitte 2–4 beschreiben, was tatsächlich umgesetzt ist; wo der ursprüngliche Plan anders aussah, steht das dabei. Abschnitt 1 (Recherche) bleibt als Hintergrund.
+
 ## 1. Woher kommt ein 3D-Claude?
 
 | Quelle | Was es ist | Taugt es? |
@@ -20,10 +22,12 @@ Stand: 30.11.2026 · Ziel: Mit wenig Zeit 4 spielbare Claude-Türme (Haiku, Sonn
 
 | # | Turm | Bloons-Vorbild | Rolle | Accessoire | Projektil / Effekt | Preis-Stufe |
 |---|---|---|---|---|---|---|
-| 1 | **Haiku** | Dart Monkey | Billiger Einzelschuss, Einstiegsturm | keins (Basis-Clawd) | Token-Würfel | € |
-| 2 | **Sonnet** | Ninja Monkey | Schnell, trifft auch getarnte Gegner | Stirnband + Maske | **Shuriken in Form des Claude-Sternchens ✳** | €€ |
-| 3 | **Opus** | Bomb Shooter | Flächenschaden | Bauhelm + Rohr auf dem Rücken | Bombe + Explosion | €€€ |
-| 4 | **Fable** | Super Monkey | Teuerster Turm, extrem schnelles Dauerfeuer, große Reichweite | Umhang + Superhelden-Maske, schwebt leicht | Strahl- bzw. Salven-Effekt (viele kleine ✳) | €€€€ |
+| 1 | **Haiku** | Dart Monkey | Billiger Einzelschuss, Einstiegsturm | keins (Basis-Clawd) | Dart (`fx/dart.glb`) | € |
+| 2 | **Sonnet** | Ninja Monkey | Schnell | Stirnband mit ✳, wehende Bandenden, Maske | **Shuriken in Form des Claude-Sternchens ✳** (`fx/shuriken.glb`) | €€ |
+| 3 | **Opus** | Bomb Shooter | Flächenschaden | Goldener Bauhelm, Mörser-Rohr über der rechten Schulter | Bombe aus dem Rohr (`fx/bomb.glb`) + Partikel-Explosion | €€€ |
+| 4 | **Fable** | Super Monkey | Teuerster Turm, extrem schnelles Dauerfeuer, große Reichweite | Umhang, Domino-Maske, goldenes ✳ auf der Brust, schwebt | Salve kleiner ✳ (Shuriken halb so groß) + lavendelfarbenes Funkeln | €€€€ |
+
+Werte (Schaden, Reichweite, Preis) stehen in `src/shared/content.ts`. Getarnte Gegner gibt es (noch) nicht; Sonnet hat dafür keine Sonderfähigkeit.
 
 Die Reihenfolge der Modelle passt zur Preis- und Stärkekurve: Haiku ist günstig und schnell zu haben, Fable ist das Endgame.
 
@@ -31,27 +35,36 @@ Die Reihenfolge der Modelle passt zur Preis- und Stärkekurve: Haiku ist günsti
 
 ## 3. Asset-Liste
 
-### A. Türme (Pflicht)
-- [ ] `clawd_base.glb`: Basismodell mit Rig (Root, Body, 4 Beine, 2 Arme/Scheren, Augen) und Andockpunkten `head`, `hand_R`, `back`
-- [ ] 3 Accessoire-Sets (Sonnet, Opus, Fable; Haiku ist die nackte Basis) als eigene kleine GLBs oder als Kind-Meshes, die per Code ein- und ausgeblendet werden
-- [ ] Fable bekommt zusätzlich einen Umhang (2–3 Bones, damit er beim Idle weht) und ein Schweben statt Wippen
-- [ ] 1 gemeinsame Palette-Textur (z. B. 256×1 px). Die Varianten unterscheiden sich über einen Farbakzent
+### A. Türme
+- [x] `towers/clawd.glb`: ein Modell für alle Türme, per Skript erzeugt (`npm run assets:clawd`, `scripts/assets/clawd.ts`). Kein Rig: animiert werden Einzelteile (`body`, `arm_L`/`arm_R`, `eye_L`/`eye_R`, `leg_1`–`4`). Andockpunkte `socket_head`, `socket_back`, `socket_hand_R`, `socket_muzzle`
+- [x] Accessoires als Kind-Objekte `acc_sonnet`, `acc_opus`, `acc_fable`; das Spiel und das Menü zeigen nur das des jeweiligen Turms (Haiku = nackte Basis)
+- [x] Fable: Umhang aus zwei Teilen (`cape_top`, `cape_bottom`), weht in `idle`; das Schweben macht `view.ts` (`HOVER`)
+- [x] Farben als Vertex-Farben, ein Material, keine Textur (statt der geplanten Palette-Textur). Farbakzente nach der Palette in `CLAUDE.md`
 
-### B. Animationen (pro Turm gleich, ein Set für alle)
-| Animation | Typ | Wie machen? |
+### B. Animationen (Clips in `clawd.glb`, abgespielt von `src/game/animator.ts`)
+| Clip | Typ | Wann im Spiel |
 |---|---|---|
-| `idle` | Loop | Leichtes Wippen + Blinzeln (Augen skalieren) |
-| `attack` | One-shot, ca. 0,3 s | Rückstoß / Arm nach vorn, Squash & Stretch |
-| `place` | One-shot | Aufploppen beim Platzieren → **per Code-Tween** |
-| `upgrade` | One-shot | Hüpfer + Partikel → **per Code-Tween** |
+| `idle` | Loop | Grundzustand: atmen, Arme wippen, blinzeln; Sonnets Bandenden und Fables Umhang wehen |
+| `alert` | Loop | Gegner in Reichweite während einer Welle |
+| `attack` | einmalig | bei jedem Schuss (bei hoher Feuerrate schneller) |
+| `attack_opus` | einmalig | Opus-Schuss: Rückstoß, Rohr kippt hoch, Nachladen |
+| `attack_fable` | einmalig | Fable-Schuss: Stoß mit beiden Armen, Umhang fliegt nach hinten |
+| `look` | einmalig | ab und zu, wenn nichts los ist |
+| `place` | einmalig | beim Bauen |
+| `cheer` | einmalig | nach jeder Welle und beim Sieg |
+| `sad` | einmalig, bleibt stehen | Game Over |
 
-So reichen **2 echte Animationen** in Blender (`idle`, `attack`), der Rest läuft per Code. Optional pro Typ eine eigene `attack` (z. B. Ninja wirft, Sniper zielt), falls Zeit bleibt.
+Gibt es `attack_<turm-id>`, nimmt das Spiel diesen Clip statt `attack`. Ohne Ziel schaut jeder Turm zum Pfad, sonst zu dem Gegner, auf den die Engine zielt. Upgrades gibt es (noch) nicht.
 
 ### C. Projektile & Effekte
-- [ ] Token-Würfel (Haiku) · Sternchen-Shuriken (Sonnet) · Bombe (Opus) · Salve aus Mini-Sternchen bzw. Strahl (Fable)
-- [ ] Treffer-Effekt, Explosion, Platzier-Staub, **Platz-Effekt beim Ballon** (siehe unten)
+- [x] Dart (Haiku), Shuriken (Sonnet), Bombe (Opus), kleine Sternchen (Fable): je ein Mesh unter `public/assets/fx/`, per Skript erzeugt (`npm run assets:dart`, `assets:shuriken`, `assets:bomb`). Pfade in `PROJECTILE_MODELS` (`src/shared/content.ts`), der Ladebildschirm lädt sie vor
+- [x] Geschosse fliegen in einem Bogen mit Drehung und treffen erst beim Ankommen; Türme schießen nicht auf Gegner, die schon erledigt sind
+- [x] Explosion (Opus) und Mündungsrauch als Partikel in `src/game/fx.ts`: Blitz, Feuerbälle, Druckwelle, Funken, Rauch; Fable funkelt beim Treffer
+- [x] Platz-Effekt beim Ballon: in `src/game/altman.ts` (Felix)
 
 ### D. Gegner: Altman-Ballons mit RAM
+
+> **Umgesetzt** in `src/game/altman.ts` (Felix): grinsender Voxel-Kopf über einem Geister-Shirt, 1–3 RAM-Riegel an Kabeln, Stufen `ram64` → `ram16` → `ram8` → `altman` (nur noch das Gesicht). Das Gesicht ist eine Voxel-Karikatur im Code, kein Bild. Server-Rack und Stargate laufen noch mit Platzhaltern. Der ursprüngliche Plan dazu folgt hier unverändert.
 Die „Bloons“ sind Ballons mit einem **karikierten Sam-Altman-Gesicht**, hinter dem RAM-Riegel hervorschauen (Anspielung darauf, dass OpenAI den RAM-Markt leerkauft). Die Gegnerstufe zeigt sich daran, **wie viel RAM** hinten dranhängt. Platzt ein Ballon, fällt die nächstkleinere Stufe heraus, genau wie bei Bloons.
 
 | Stufe | Name | Bloons-Vorbild | Optik | Verhalten |
@@ -86,36 +99,36 @@ Optional später: getarnte Variante (nur Sonnet und Fable sehen sie) mit halbtra
 
 **Geometrie und Material**
 - Türme unter 2.000 Tris, Ballons unter 500 Tris (davon sind bis zu ~100 gleichzeitig im Bild)
-- 1 Material pro Modell, eine gemeinsame **Palette-Textur** (PNG, sRGB). Im Code reicht dann `MeshToonMaterial` oder `MeshLambertMaterial` mit `flatShading` für den Voxel-Look
+- 1 Material pro Modell. Umgesetzt mit Vertex-Farben statt Palette-Textur, `MeshStandardMaterial` mit `flatShading` für den Voxel-Look. Ausnahme: Bombe und Explosion sind bewusst rund und weich schattiert (siehe `CLAUDE.md`)
 - Ballon-Gesicht als eigene PNG-Textur (512×512 reicht), damit man die Karikatur austauschen kann, ohne das Modell neu zu exportieren
 
 **Benennung (damit die Devs per Name zugreifen können)**
-- Clips: `idle`, `attack` (Three.js: `AnimationMixer` + `THREE.AnimationClip.findByName(gltf.animations, 'attack')`)
+- Clips: siehe Tabelle in 3B (Three.js: `AnimationMixer` + `THREE.AnimationClip.findByName(gltf.animations, 'attack')`)
 - Andockpunkte als leere Objekte bzw. Bones: `socket_head`, `socket_hand_R`, `socket_back`, `socket_muzzle` (Startpunkt der Projektile)
 - Accessoires als Kind-Objekte: `acc_sonnet`, `acc_opus`, `acc_fable`. Sichtbarkeit per `getObjectByName(...).visible`
 - Ballon-Anbauten: `ram_1` … `ram_4`, damit die Stufen 8 GB bis 64 GB **ein einziges Modell** sein können, bei dem nur Riegel ein- und ausgeblendet werden
 
 **Hinweise für die Devs**
-- Mehrere Türme desselben Typs mit **`SkeletonUtils.clone()`** kopieren, nicht mit `.clone()`, sonst teilen sich die Rigs die Knochen
+- Mehrere Türme desselben Typs mit **`SkeletonUtils.clone()`** kopieren, nicht mit `.clone()`, sonst teilen sich die Rigs die Knochen (das Spiel macht das bereits so)
 - Ballons haben kein Rig. Bei vielen Gegnern lohnt `InstancedMesh`
-- Laut README werden GLBs **Draco-komprimiert** und Texturen als **WebP/KTX2** ausgeliefert. Dafür nach dem Export einmal `npx @gltf-transform/cli optimize in.glb out.glb --compress draco --texture-compress webp` laufen lassen. Im Code braucht der `GLTFLoader` dann einen `DRACOLoader`
+- Draco/KTX2 wird unterstützt (`DRACOLoader`/`KTX2Loader` in `view.ts`), ist bei den aktuellen Modellen (alle unter 130 KB, keine Texturen) aber nicht nötig. Für größere Modelle: `npx @gltf-transform/cli optimize in.glb out.glb --compress draco --texture-compress webp`
 
 **Ordnerstruktur im Repo**
 ```
 public/assets/
-  towers/    clawd.glb (Basis + alle Accessoires)
-  enemies/   balloon.glb, rack.glb, stargate.glb, face_altman.png
-  fx/        token.glb, shuriken.glb, bomb.glb
-  textures/  palette.png
-  ui/        icon_haiku.png, icon_sonnet.png, icon_opus.png, icon_fable.png
+  towers/    clawd.glb (Basis + alle Accessoires)      ✓
+  fx/        dart.glb, shuriken.glb, bomb.glb           ✓
+  enemies/   (RAM-Gegner kommen aus altman.ts, kein GLB)
+  ui/        Turm-Icons: offen
 ```
 
-## 5. Workflow, schnellster Weg
-1. Clawd in **MagicaVoxel** nachbauen (frei) → als OBJ exportieren
-2. In **Blender**: Voxel-Mesh aufräumen, einfaches Rig anlegen, `idle` + `attack` animieren
-3. Accessoires als einzelne Voxel-Modelle bauen und an die Bones hängen
-4. Die 4 Türme als GLB exportieren (oder 1 GLB mit allen Accessoires, Sichtbarkeit per Code)
-5. Optional für Ideen: Konzeptbilder per KI erzeugen und in Meshy/Tripo testen, ob ein Accessoire schneller fertig wird als selbst gebaut
+## 5. Workflow
+**Tatsächlich umgesetzt:** Alle Modelle entstehen per Skript mit Three.js und `GLTFExporter`, ohne Blender:
+1. Modell bzw. Clip in `scripts/assets/<name>.ts` ändern
+2. `npm run assets:clawd` (bzw. `assets:dart`, `assets:shuriken`, `assets:bomb`) schreibt das GLB nach `public/assets/`
+3. Prüfen: `npm run dev`, dann `/scripts/assets/viewer.html?tower=sonnet` (alle Clips per Knopf) und im Spiel
+
+Ursprünglich geplant war der Weg über MagicaVoxel und Blender; der bleibt eine Option für aufwendigere Modelle.
 
 **Zeitschätzung:** Basis + Rig + 2 Animationen ca. 3–4 h, je Accessoire ca. 20–30 Min (Fable mit Umhang eher 1 h), Projektile/Partikel ca. 1–2 h. **Für die 4 Türme also ein knapper Arbeitstag.** Gegner: Karikatur-Textur ca. 1–2 h, RAM-Riegel + Rack ca. 1 h, Stargate-Boss ca. 1–2 h, also **etwa ein halber Tag zusätzlich**.
 

@@ -11,6 +11,13 @@ export const TOWER_TYPES: Record<string, TowerDef> = {
   datacenter: { name: 'Rechenzentrum', damage: 0, range: 0.5, fireRate: 0.1, effect: 'none', cost: 120, income: 30 },
 };
 
+// Geschoss-Modelle (Engine-Ansicht wirft sie, Ladebildschirm lädt sie vor). Welcher Turm was wirft: PROJECTILE_OF in src/game/view.ts.
+export const PROJECTILE_MODELS = {
+  dart: 'assets/fx/dart.glb',
+  shuriken: 'assets/fx/shuriken.glb',
+  bomb: 'assets/fx/bomb.glb',
+} as const;
+
 // Altman-Ballons mit RAM: platzt einer, fällt die nächstkleinere Stufe heraus.
 // damage = Leben beim Durchkommen, inklusive aller Kinder.
 export const ENEMY_TYPES: Record<string, EnemyDef> = {
