@@ -56,6 +56,8 @@ interface TowerVisual {
   restFacing: number; // Richtung zum nächsten Pfadpunkt, wenn kein Gegner in Reichweite ist
   nextLook: number;
 }
+// Freiraum am Bildrand in NDC (0..1): seitlich, oben (HUD-Ecken), unten (Turm-Dock)
+const CAMERA_MARGIN = { x: 0.03, top: 0.12, bottom: 0.2 };
 const TURN_SPEED = 12; // je größer, desto schneller dreht sich ein Turm zum Ziel
 
 // Ein Loader für das ganze Spiel; Decoder liegen lokal in public/ (kopiert bei npm install).
@@ -127,9 +129,8 @@ export class GameView {
     sun.position.set(cols * 0.3, 20, rows * 0.2);
     this.scene.add(sun);
 
-    const size = Math.max(cols, rows);
-    this.camera.position.set(cols / 2, size * 1.1, rows / 2 + size * 0.8);
-    this.camera.lookAt(cols / 2, 0, rows / 2);
+    // Kamera-Position setzt resize(): Karte füllt das Bild bei jedem Seitenverhältnis.
+    const size = Math.max(cols, rows); // für Nebel-Distanzen
 
     // Alle Kacheln in einem Draw-Call.
     this.ground = new THREE.InstancedMesh(new THREE.BoxGeometry(0.96, 0.2, 0.96), new THREE.MeshStandardMaterial(), cols * rows);
@@ -264,6 +265,34 @@ export class GameView {
     const h = this.renderer.domElement.clientHeight || innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.fitCamera();
+  }
+
+  // Kamera so nah wie möglich, ohne dass eine Kartenecke aus dem Bild fällt (Blickwinkel bleibt gleich).
+  // CAMERA_MARGIN lässt Platz für HUD oben und Turm-Dock unten.
+  private fitCamera() {
+    const { cols, rows } = this.game;
+    const center = new THREE.Vector3(cols / 2, 0, rows / 2);
+    const dir = new THREE.Vector3(0, 1.1, 0.8).normalize();
+    const corners = [[0, 0], [cols, 0], [0, rows], [cols, rows]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+    const p = new THREE.Vector3();
+    const fits = (d: number) => {
+      this.camera.position.copy(center).addScaledVector(dir, d);
+      this.camera.lookAt(center);
+      this.camera.updateMatrixWorld();
+      return corners.every((c) => {
+        p.copy(c).project(this.camera);
+        return Math.abs(p.x) <= 1 - CAMERA_MARGIN.x && p.y <= 1 - CAMERA_MARGIN.top && p.y >= -1 + CAMERA_MARGIN.bottom;
+      });
+    };
+    let near = 1;
+    let far = Math.max(cols, rows) * 4;
+    for (let i = 0; i < 24; i++) {
+      const mid = (near + far) / 2;
+      if (fits(mid)) far = mid;
+      else near = mid;
+    }
+    fits(far);
   }
 
   // dt in Sekunden; 0 = Animationen stehen (z. B. Pause).
