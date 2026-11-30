@@ -1,6 +1,6 @@
 # Claude Tower Defense
 
-Ein Tower-Defense-Spiel im Browser mit Claude-Thema: Die Tower sind Claude-Modelle (Opus, Sonnet, Haiku) und verteidigen gegen Wellen von Gegnern. Eigenes Spiel mit eigenem Design, keine Kopie eines bestehenden Titels.
+Ein Tower-Defense-Spiel im Browser mit Claude-Thema: Die Tower sind Claude-Modelle (Haiku, Sonnet, Opus, Fable) und verteidigen gegen Wellen von Gegnern. Eigenes Spiel mit eigenem Design, keine Kopie eines bestehenden Titels.
 
 ## Stack
 
