@@ -35,6 +35,44 @@ public/assets/   Modelle, Texturen, Sounds
 
 Menü und Spiel kommunizieren nur über Events in `src/shared/` (z. B. `menu:start { mapId, difficulty }`, `game:pause`, `game:over { won, wave }`). So können beide Teile parallel entstehen, ohne sich gegenseitig zu blockieren.
 
+## Stand der Engine: daran bitte anpassen
+
+Details und Beispiele: [`src/game/README.md`](src/game/README.md). Alle Inhalte stehen in `src/shared/content.ts`.
+
+**Währung: API-Credits**
+- Gezahlt wird mit Credits (`game.credits`, Startwert `startCredits` in der Map).
+- Verdient werden sie vor allem mit **Rechenzentren** (`datacenter`, 120 Credits): Die schießen nicht und zahlen nach jeder überstandenen Welle 30 Credits aus. Platzende Ballons geben zusätzlich ein paar Credits.
+
+**Türme** (IDs für Menü und Assets)
+
+| ID | Name | Rolle | Kosten |
+|---|---|---|---|
+| `haiku` | Haiku | Einstieg, Einzelschuss | 40 |
+| `sonnet` | Sonnet | schnell | 90 |
+| `opus` | Opus | Flächenschaden | 160 |
+| `fable` | Fable | Endgame: Dauerfeuer, große Reichweite | 400 |
+| `datacenter` | Rechenzentrum | verdient Credits, schießt nicht | 120 |
+
+**Gegner** (IDs): `ram8` → `ram16` → `ram64` → `rack` → `stargate`. Platzt ein Gegner, fällt die nächstkleinere Stufe heraus (Rack → 2× 64 GB, Stargate → 4× Rack).
+
+**Events für das Menü** (`src/shared/events.ts`)
+
+| Event | Daten | Richtung |
+|---|---|---|
+| `menu:start` | `{ mapId, difficulty }` (`easy`/`normal`/`hard`) | Menü → Spiel |
+| `menu:quit` | – | Menü → Spiel |
+| `game:pause` / `game:resume` | – | Menü → Spiel |
+| `game:waveStart` | `{ wave, taunt }` | Spiel → Menü |
+| `game:over` | `{ won, wave }` | Spiel → Menü |
+
+Kartenwahl und Tower-Übersicht lesen `MAPS` und `TOWER_TYPES` aus `src/shared/content.ts`. Solange das Menü kein `menu:start` sendet, startet das Spiel direkt (`src/main.ts`).
+
+**Was die Engine von den 3D-Assets erwartet** (passend zu `docs/asset-plan.md`)
+- Modell eintragen: `model: 'assets/…glb'` am Turm oder Gegner in `content.ts`. Nur Pfade unter `public/assets/` werden geladen. Ohne Modell gibt es Platzhalter.
+- Türme: Alle dürfen `assets/towers/clawd.glb` nutzen. Sichtbar ist nur `acc_<turm-id>`, die anderen `acc_*` werden ausgeblendet. `idle` läuft in Schleife, `attack` bei jedem Schuss, und der Turm dreht sich mit +Z zum Ziel.
+- Gegner: Ein GLB für alle RAM-Stufen. Über `hide` werden Teile ausgeblendet (`ram8` blendet `ram_2` bis `ram_4` aus). Mehrteilige Modelle gehen, ohne Rig. Die Stufenfarbe wird mit dem Material multipliziert.
+- Rechenzentrum: Ein Modell fehlt noch. Wenn es fertig ist, reicht `model` beim `datacenter`.
+
 ## Performance-Regeln
 
 - Ziel: stabile 60 FPS auf einem durchschnittlichen Laptop.
