@@ -1,10 +1,10 @@
-// RAM-Gegner in 3D: ein grinsender Voxel-Kopf (Karikatur, gleicher Voxel-Stil wie Clawd) über einem hängenden weißen
-// Geister-T-Shirt mit schwarzem „CLOSED AI“-Aufdruck. Der Kopf neigt sich ständig nach links und rechts, das Shirt schwingt nach.
+// RAM-Gegner in 3D: ein Voxel-Kopf (Karikatur, gleicher Voxel-Stil wie Clawd) über einem hängenden weißen
+// Geister-T-Shirt mit schwarzem OpenAI-Knoten. Der Kopf neigt sich ständig nach links und rechts, das Shirt schwingt nach.
 // Hinter ihm hängen 1–3 RAM-Riegel an Kabeln und folgen ihm auf dem Pfad.
 // Treffer: der hinterste Riegel zerbricht in Splitter. Ohne RAM fliegt nur der Geist; platzt der, gibt es Konfetti.
 //
 // Gesicht anpassen: FACE ist die Vorderansicht, ein Zeichen = ein Voxel (Legende bei COLORS).
-// Shirt-Aufdruck: SHIRT_TEXT. Vorschau: npm run dev → /scripts/assets/altman.html
+// Shirt-Aufdruck: OPENAI_KNOT. Vorschau: npm run dev → /scripts/assets/altman.html
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Enemy } from './engine';
@@ -12,59 +12,76 @@ import type { Enemy } from './engine';
 /** RAM-Riegel pro Gegnertyp. Nur diese Typen zeichnet AltmanView, alle anderen weiter view.ts. */
 export const RAM_STICKS: Record<string, number> = { ram64: 3, ram16: 2, ram8: 1, altman: 0 };
 
-// Vorderansicht des Kopfes. Seitenscheitel rechts im Bild, Haare schwingen nach links in die Stirn.
+// Breite freie Stirn, kurzer Seitenschwung, tiefe kleine Augen, lange Nase und ein einseitiges Lächeln.
 // prettier-ignore
 const FACE = [
-  '.....HHHHHH...',
-  '...HHHHHHHHHH.',
-  '..HHHHHHHHHpHH',
-  '.HHHHHHHHHpSHH',
-  '.HHHHHHHHpSSHH',
-  '.HHHHHSSSSSSSH',
-  '.HSSSSSSSSSSSH',
-  '.SBBBSSSSBBBS.',
-  '.SWWSSSSSWWSS.',
-  '.SWESSSSSWESS.',
-  '.SSSSSNSSSSSS.',
-  '.SSSSSNNSSSSS.',
-  '..SLSSSSSSLS..',
-  '..SLtututuLS..',
-  '...SLLLLLLS...',
-  '....SSSSSS....',
+  '......HHHHHH......',
+  '....HHHHHHHHHH....',
+  '...HHHHHHHHHHHH...',
+  '..HHHHHHhHHHHHHH..',
+  '..HHHHHHHHpSSSHH..',
+  '..HHHSSSSSSSSSHH..',
+  '..HhSSSSSSSSSSgH..',
+  '..HSSSSSSSSSSSSg..',
+  '..sSSSSSSSSSSSSs..',
+  '..sSBBBBSSBBBBSs..',
+  '..sSsEWsSSsWESss..',
+  '..sSSssSSNSSssSs..',
+  '..sSSSSSSNNSSSSs..',
+  '..sSSSSSSNNSSSSs..',
+  '...sSSSsnSSSSSs...',
+  '...sSLSSSSSLLSs...',
+  '....sSLLLLLSSs....',
+  '....sSSSssSSSs....',
+  '.....sSSSSSSs.....',
+  '......ssssss......',
 ];
-const SHIRT_TEXT = ['CLOSED', 'AI'];
+
+// 18×18-Pixelmaske nach der OpenAI-Kontur (Simple Icons v14, openai.svg).
+// Sechs verschlungene Bänder mit versetzten Durchlässen und freiem Zentrum, keine Blütenblätter.
+// Der Knoten ersetzt den Text: beides wäre auf diesem weltmaßgleichen Shirt nicht lesbar.
+// prettier-ignore
+const OPENAI_KNOT = [
+  '......####........',
+  '.....##..####.....',
+  '....#....######...',
+  '...##..###.....#..',
+  '.####.##...#...##.',
+  '.#.##.#..#####..#.',
+  '##.##.#.##...####.',
+  '#..##.##..##...##.',
+  '##.##.#....###..#.',
+  '.#..###....#.##.##',
+  '.##...##..##.##..#',
+  '.####...##.#.##.##',
+  '.#..#####..#.##.#.',
+  '.##...#...##.####.',
+  '..#.....###..##...',
+  '...######....#....',
+  '.....####..##.....',
+  '........####......',
+] as const;
 
 const COLORS: Record<string, number> = {
-  H: 0x3b2a20, // Haare
+  H: 0x302a27, // Dunkelbraunes Haar
+  h: 0x51453b, // Zurückhaltende Strähnen im Seitenschwung
+  g: 0x81796e, // Wenig Grau an den Schläfen
   p: 0xd9a888, // Scheitel (Kopfhaut)
   S: 0xeab894, // Haut
   s: 0xd49c78, // Haut im Schatten (Seiten)
   B: 0x2e2018, // Brauen
   W: 0xf4f1ea, // Augenweiß
   E: 0x2b4a66, // Iris
-  N: 0xd9a07e, // Nase
-  L: 0xb8705c, // Lippen
-  t: 0xfbf8f2, // Zähne
-  u: 0xdcd5c8, // Zahnzwischenraum
+  N: 0xd9a07e, // Nasenrücken
+  n: 0xb78265, // Nasenschatten
+  L: 0xa96f5e, // Schmaler geschlossener Mund
   T: 0xf2f0ea, // T-Shirt (weiß)
   c: 0xd6d1c7, // Kragen
   w: 0x1a1a1a, // Aufdruck (schwarz)
 };
 
-// 3×5-Pixelschrift für den Aufdruck
-const GLYPHS: Record<string, string[]> = {
-  A: ['.#.', '#.#', '###', '#.#', '#.#'],
-  C: ['###', '#..', '#..', '#..', '###'],
-  D: ['##.', '#.#', '#.#', '#.#', '##.'],
-  E: ['###', '#..', '##.', '#..', '###'],
-  I: ['###', '.#.', '.#.', '.#.', '###'],
-  L: ['#..', '#..', '#..', '#..', '###'],
-  O: ['###', '#.#', '#.#', '#.#', '###'],
-  S: ['###', '#..', '###', '..#', '###'],
-};
-
-const HEAD_V = 0.055; // Voxel-Kantenlänge Kopf
-const HEAD_DEPTH = 10;
+const HEAD_V = 0.044; // 18×20 statt 14×16: gleiche Höhe, Breite +0,022 Welteinheiten
+const HEAD_DEPTH = 12; // Tiefe 0,528 statt 0,55 Welteinheiten
 const SHIRT_V = 0.028; // Shirt feiner, damit der Aufdruck lesbar ist
 const SHIRT_W = 32;
 const SHIRT_H = 24;
@@ -102,14 +119,12 @@ function extrude(rows: string[], depth: number, inner: (ch: string, x: number, y
 
 function buildHead(): Voxels {
   const vox = extrude(FACE, HEAD_DEPTH, (ch, _x, y, z, edge) =>
-    ch === 'H' || ch === 'p' || (z < 3 && y <= 12) || (edge && y <= 6) ? COLORS.H : edge ? COLORS.s : COLORS.S,
+    'Hhgp'.includes(ch) || (z < 4 && y <= 15) || (edge && y <= 7) ? COLORS.H : edge ? COLORS.s : COLORS.S,
   );
   FACE.forEach((row, y) => [...row].forEach((ch, x) => ch === 'N' && vox.set(key(x, y, HEAD_DEPTH), COLORS.N))); // Nase steht vor
-  // Haarvolumen oben, zur Scheitel-Gegenseite geschwungen; am Scheitel (x ≥ 10) flach
-  for (let x = 2; x < 10; x++) for (let z = 2; z < 9; z++) vox.set(key(x, -1, z), COLORS.H);
-  for (let x = 3; x < 8; x++) for (let z = 3; z < 8; z++) vox.set(key(x, -2, z), COLORS.H);
-  for (let z = 2; z < 9; z++) vox.set(key(10, -1, z), COLORS.p); // Scheitellinie oben sichtbar
-  for (const y of [8, 9, 10]) for (const z of [4, 5]) vox.set(key(0, y, z), COLORS.s), vox.set(key(FACE[0].length - 1, y, z), COLORS.s); // Ohren
+  // Kurzer, flacher Seitenschwung passend zum 18×20-Raster; keine hohe Haartolle.
+  for (let x = 4; x < 13; x++) for (let z = 3; z < HEAD_DEPTH - 1; z++) vox.set(key(x, -1, z), COLORS.H);
+  for (const y of [10, 11, 12]) for (const z of [5, 6]) vox.set(key(1, y, z), COLORS.s), vox.set(key(FACE[0].length - 2, y, z), COLORS.s); // Ohren
   return vox;
 }
 
@@ -130,22 +145,13 @@ function buildShirt(): Voxels {
     }
     rows.push(row);
   }
-  // Aufdruck zentriert auf den Torso
-  SHIRT_TEXT.forEach((line, li) => {
-    const width = line.length * 4 - 1;
-    const x0 = Math.floor((SHIRT_W - width) / 2);
-    const y0 = 5 + li * 7;
-    [...line].forEach((ch, ci) =>
-      GLYPHS[ch]?.forEach((g, gy) =>
-        [...g].forEach((on, gx) => {
-          if (on !== '#') return;
-          const r = rows[y0 + gy];
-          const x = x0 + ci * 4 + gx;
-          rows[y0 + gy] = r.slice(0, x) + 'w' + r.slice(x + 1);
-        }),
-      ),
-    );
-  });
+  // Vorderseite färben, keine zusätzlichen Voxel, Materialien oder Draw-Calls.
+  const x0 = (SHIRT_W - OPENAI_KNOT[0].length) / 2;
+  OPENAI_KNOT.forEach((line, y) => [...line].forEach((pixel, x) => {
+    if (pixel !== '#') return;
+    const row = rows[y + 2]; // Unter dem Kragen, über den Saumzacken
+    rows[y + 2] = row.slice(0, x0 + x) + 'w' + row.slice(x0 + x + 1);
+  }));
   return extrude(rows, SHIRT_DEPTH, (ch) => (ch === 'c' ? COLORS.c : COLORS.T));
 }
 
