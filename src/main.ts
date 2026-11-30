@@ -4,6 +4,7 @@ import { GameSession } from './game/session';
 import { createLoader } from './game/view';
 import { atLeast, preloadModels, TOWER_MODEL_URL } from './menu/assets';
 import { createDiorama } from './menu/background';
+import { Hud } from './menu/hud';
 import { Menu } from './menu/menu';
 import { MAPS } from './shared/content';
 import { bus } from './shared/events';
@@ -79,6 +80,7 @@ bus.on('menu:quit', () => {
 bus.on('game:pause', () => { if (session) session.paused = true; });
 bus.on('game:resume', () => { if (session) session.paused = false; });
 
+new Hud(document.querySelector<HTMLElement>('#hud')!, bus);
 const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
 
 // Direktstart ohne Menü fürs Testen: ?map=<id>
