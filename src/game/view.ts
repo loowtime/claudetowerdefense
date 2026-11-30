@@ -6,6 +6,7 @@ import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ENEMY_TYPES } from '../shared/content';
+import { AltmanView, RAM_STICKS } from './altman';
 import { ClipPlayer } from './animator';
 import { Effects } from './fx';
 import type { Effect } from '../shared/types';
@@ -98,6 +99,7 @@ export class GameView {
   private readonly projectiles = new Map<string, THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>>();
   private readonly shotTmp = new THREE.Object3D();
   private readonly fx: Effects;
+  private readonly altman: AltmanView; // RAM-Gegner im Pixel-Look (src/game/altman.ts)
   private readonly hoverTile: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private readonly rangeRing: THREE.Mesh;
   private readonly raycaster = new THREE.Raycaster();
@@ -147,7 +149,9 @@ export class GameView {
 
     // Gegner: pro Typ und Modell-Teil ein InstancedMesh (Pool fester Größe, kein Neuanlegen pro Gegner).
     const placeholder = new THREE.SphereGeometry(0.3, 16, 12).translate(0, 0.3, 0);
+    this.altman = new AltmanView(this.scene);
     for (const [type, def] of Object.entries(ENEMY_TYPES)) {
+      if (type in RAM_STICKS) continue; // zeichnet AltmanView
       const mesh = instanced(placeholder, new THREE.MeshStandardMaterial());
       this.enemyParts.set(type, [{ mesh, base: new THREE.Matrix4() }]);
       this.scene.add(mesh);
@@ -190,6 +194,7 @@ export class GameView {
     // Türme reagieren auf den Spielverlauf; "attack" bei jedem Schuss (Drehen zum Ziel macht syncTowers weich).
     const all = (name: string, opts?: { hold?: boolean }) => { for (const v of this.towerObjects.values()) v.anim?.play(name, opts); };
     this.offEvents.push(
+      game.events.on('enemyKilled', (e) => this.altman.pop(e)),
       game.events.on('towerFired', ({ tower }) => {
         const v = this.towerObjects.get(tower.id);
         // Eigener Clip pro Turm (z. B. attack_opus), sonst der allgemeine, bei hoher Feuerrate schneller.
@@ -248,6 +253,7 @@ export class GameView {
     this.clock += dt;
     this.syncTowers(dt);
     this.syncEnemies();
+    this.altman.sync(this.game.enemies, this.clock, this.camera, dt);
     this.syncShots();
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
@@ -428,6 +434,7 @@ export class GameView {
   // Gibt alle GPU-Ressourcen dieser Szene frei (beim Verlassen der Map).
   dispose() {
     this.disposed = true;
+    this.altman.dispose();
     for (const off of this.offEvents) off();
     for (const v of this.towerObjects.values()) v.anim?.dispose();
     this.scene.traverse((obj) => {

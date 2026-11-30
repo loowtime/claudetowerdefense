@@ -25,7 +25,7 @@ src/shared/content.ts    Tower, Gegner, Maps – liest auch das Menü (Kartenwah
 
 - `menu/` und `game/` importieren sich nie gegenseitig, nur über `shared/`.
 - Das Menü sendet `menu:start { mapId, difficulty: 'normal' }` (keine Schwierigkeitswahl im Menü), `menu:quit`, `game:pause`, `game:resume`. Escape im Spiel gehört dem Menü (öffnet die Pause), bitte im Spiel nicht belegen.
-- Das Spiel sendet `game:over { won, wave }` und `game:waveStart`.
+- Das Spiel sendet `game:over { won, wave }`, `game:waveStart` und `game:state` (HUD). Das HUD (`src/menu/hud.ts`) sendet `menu:selectTower` und `menu:startWave`.
 - Neue Maps: einfach JSON in `src/shared/maps/` ablegen, sie erscheinen automatisch in der Kartenwahl (Vorschau wird aus den Wegpunkten gezeichnet).
 - Events ergänzen ist okay, bestehende nicht umbenennen, ohne Felix zu fragen.
 

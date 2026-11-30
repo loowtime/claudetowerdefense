@@ -50,10 +50,10 @@ describe('Engine', () => {
     game.placeTower('nuke', 5, 3);
     await game.startWave();
     run(game, 30);
-    expect([game.lives, game.credits, game.phase]).toEqual([20, 153, 'build']);
+    expect([game.lives, game.credits, game.phase]).toEqual([20, 156, 'build']); // 3× (8 GB + Gesicht) = 6 Credits
   });
 
-  test('Platzen: Rack zerfällt Stufe für Stufe bis 8 GB', async () => {
+  test('Platzen: Rack zerfällt Stufe für Stufe bis zum nackten Gesicht', async () => {
     const game = new Game(MAPS.demo, { waveProvider: bugs(1, 'rack') });
     game.addTowerType('nuke', NUKE);
     game.placeTower('nuke', 5, 3);
@@ -61,7 +61,7 @@ describe('Engine', () => {
     game.events.on('enemyKilled', (e) => killed.push(e.type));
     await game.startWave();
     run(game, 30);
-    expect(killed.sort()).toEqual(['rack', 'ram16', 'ram16', 'ram64', 'ram64', 'ram8', 'ram8']);
+    expect(killed.sort()).toEqual(['altman', 'altman', 'rack', 'ram16', 'ram16', 'ram64', 'ram64', 'ram8', 'ram8']);
     expect([game.lives, game.phase]).toEqual([20, 'build']);
   });
 
@@ -78,8 +78,8 @@ describe('Engine', () => {
     run(game, 30);
     expect(fired).not.toContain('datacenter');
     expect(income).toBe(30);
-    expect(game.credits).toBe(150 - 120 + 1 + 30);
-    expect([game.creditsEarned, game.creditsSpent]).toEqual([1 + 30, 120]); // Nuke kostet 0
+    expect(game.credits).toBe(150 - 120 + 2 + 30); // 8 GB + Gesicht
+    expect([game.creditsEarned, game.creditsSpent]).toEqual([2 + 30, 120]); // Nuke kostet 0
   });
 
   test('Schwierigkeit skaliert Gegner-Leben', async () => {

@@ -26,7 +26,7 @@ export const SKINS: Skin[] = [
   { id: 'haiku-paper', model: 'haiku', name: 'Origami', price: 450, colors: ['#F3ECE2', '#8FB8A3'] },
 ];
 
-export const START_TOKENS = 2400;
+export const START_CREDITS = 2400;
 
 export interface Achievement {
   name: string;
@@ -44,7 +44,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { name: 'Platzkonzert', text: 'Lass 100 Ballons in einer Runde platzen.', progress: 0.81 },
   { name: 'Speicher befreit', text: 'Hol 1.000 RAM-Riegel vom Himmel.', progress: 0.47 },
   { name: 'Kontextfenster voll', text: 'Baue 30 Tower auf einer Karte.', progress: 0.2 },
-  { name: 'Token-Sparer', text: 'Gewinne mit weniger als 1.000 ausgegebenen Tokens.', progress: 0 },
+  { name: 'Credit-Sparer', text: 'Gewinne mit weniger als 1.000 ausgegebenen Credits.', progress: 0 },
   { name: 'Opus pur', text: 'Gewinne nur mit Opus-Towern.', progress: 0 },
   { name: 'Prompt perfekt', text: 'Gewinne jede Karte einmal.', progress: 0.33 },
   { name: 'Stargate gestoppt', text: 'Besiege den Boss auf einer beliebigen Karte.', progress: 0.5 },

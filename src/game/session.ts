@@ -1,7 +1,7 @@
 // Eine laufende Partie: Engine + 3D-Ansicht + Eingabe. Spricht nach außen nur über den Event-Bus.
 import type * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { bus } from '../shared/events';
+import { bus, type GameState } from '../shared/events';
 import type { Difficulty, MapDef } from '../shared/types';
 import { Game } from './engine';
 import { GameView, type Tile } from './view';
@@ -11,11 +11,11 @@ export class GameSession {
   paused = false;
   private readonly view: GameView;
   private readonly abort = new AbortController();
-  private readonly hud = document.createElement('div');
   private selected: string;
   private hover: Tile | null = null;
-  private hudText = '';
-  private taunt = '';
+  private readonly state: GameState;
+  private stateDirty = true;
+  private readonly offBus: (() => void)[] = [];
   private lastCredits = NaN; // NaN: erster Frame meldet den Startwert
 
   constructor(renderer: THREE.WebGLRenderer, loader: GLTFLoader, map: MapDef, difficulty: Difficulty) {
@@ -33,17 +33,20 @@ export class GameSession {
     }, { signal });
     addEventListener('keydown', (e) => {
       const id = Object.keys(this.game.towerTypes)[Number(e.key) - 1];
-      if (id) this.selected = id;
-      if (e.code === 'Space' && !this.paused) {
+      if (id) this.select(id);
+      if (e.code === 'Space') {
         e.preventDefault();
-        void this.game.startWave();
+        this.startWave();
       }
     }, { signal });
+    this.offBus.push(
+      bus.on('menu:selectTower', ({ id }) => this.select(id)),
+      bus.on('menu:startWave', () => this.startWave()),
+    );
     addEventListener('resize', () => this.view.resize(), { signal });
 
     const ev = this.game.events;
     ev.on('waveStart', ({ number, wave }) => {
-      this.taunt = wave.taunt;
       bus.emit('game:waveStart', { wave: number, taunt: wave.taunt });
     });
     const over = (won: boolean) => {
@@ -53,9 +56,33 @@ export class GameSession {
     ev.on('gameOver', () => over(false));
     ev.on('victory', () => over(true));
 
-    // Debug-HUD, bis es eine echte Spiel-Oberfläche gibt.
-    this.hud.className = 'debug-hud';
-    document.body.append(this.hud);
+    const g = this.game;
+    this.state = {
+      lives: g.lives, credits: g.credits, wave: g.waveNumber, phase: g.phase, enemiesLeft: 0, selected: this.selected,
+      waves: Number.isFinite(g.finiteWaves) ? g.finiteWaves : null,
+      towers: Object.entries(g.towerTypes).map(([id, d]) => ({ id, name: d.name, cost: d.cost })),
+    };
+  }
+
+  private select(id: string) {
+    if (!this.game.towerTypes[id] || id === this.selected) return;
+    this.selected = id;
+    this.stateDirty = true;
+  }
+
+  private startWave() {
+    if (!this.paused) void this.game.startWave();
+  }
+
+  /** Meldet den HUD-Stand nur, wenn sich etwas geändert hat (keine Allokation pro Frame). */
+  private syncState() {
+    const g = this.game, s = this.state;
+    const left = g.enemies.length + g.spawnQueue.length;
+    if (!this.stateDirty && s.lives === g.lives && s.credits === g.credits && s.wave === g.waveNumber &&
+      s.phase === g.phase && s.enemiesLeft === left) return;
+    Object.assign(s, { lives: g.lives, credits: g.credits, wave: g.waveNumber, phase: g.phase, enemiesLeft: left, selected: this.selected });
+    this.stateDirty = false;
+    bus.emit('game:state', s);
   }
 
   frame(dt: number) {
@@ -64,16 +91,12 @@ export class GameSession {
     this.view.render(this.paused ? 0 : dt);
     const g = this.game;
     if (g.credits !== this.lastCredits) bus.emit('game:credits', { credits: (this.lastCredits = g.credits) });
-    const towers = Object.entries(g.towerTypes)
-      .map(([id, d], i) => `${i + 1}:${d.name}(${d.cost})${id === this.selected ? '*' : ''}`)
-      .join(' ');
-    const text = `Leben ${g.lives} | Credits ${g.credits} | Welle ${g.waveNumber} | ${this.paused ? 'pause' : g.phase}\n${towers} | Leertaste = Welle${this.taunt ? `\n„${this.taunt}“` : ''}`;
-    if (text !== this.hudText) this.hud.textContent = this.hudText = text;
+    this.syncState();
   }
 
   dispose() {
     this.abort.abort();
+    this.offBus.forEach((off) => off());
     this.view.dispose();
-    this.hud.remove();
   }
 }
