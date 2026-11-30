@@ -7,6 +7,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ENEMY_TYPES } from '../shared/content';
 import { ClipPlayer } from './animator';
+import { Effects } from './fx';
 import type { Effect } from '../shared/types';
 import type { Enemy, Game, Tower } from './engine';
 
@@ -29,11 +30,7 @@ const PROJECTILES: Record<string, ProjectileKind> = {
   bomb: { model: 'assets/fx/bomb.glb', spin: 'roll', speed: 7, arc: 0.9, from: [-0.47, 0.88, 0.05], fallback: new THREE.SphereGeometry(0.17, 16, 12) },
 };
 const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken', opus: 'bomb' };
-// Wölkchen: Explosion bei Flächenschaden (Radius wie SPLASH_RADIUS in der Engine) und Rauch an der Mündung beim Abschuss.
-// Runde, weich schattierte Kugeln, damit die Explosion nicht eckig wirkt.
-const MAX_BLASTS = 48;
-const BLAST = { time: 0.35, radius: 1 };
-const SMOKE = { time: 0.4, radius: 0.22, color: 0xd8cfc4 };
+const SPLASH_RADIUS = 1; // wie in der Engine: so groß wird die Explosion
 const SHOT_TO_HEIGHT = 0.3; // Höhe der Gegner
 const EFFECT_COLORS: Record<Effect, number> = { none: 0xffffff, slow: 0x7fd4ff, splash: 0xe8873a };
 // Stufen-Farbe; multipliziert sich auch mit der Textur echter Modelle.
@@ -94,8 +91,7 @@ export class GameView {
   private readonly enemyParts = new Map<string, EnemyPart[]>();
   private readonly projectiles = new Map<string, THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>>();
   private readonly shotTmp = new THREE.Object3D();
-  private readonly blasts: THREE.InstancedMesh;
-  private readonly blastPool = Array.from({ length: MAX_BLASTS }, () => ({ t: 1, x: 0, y: 0, z: 0, r: 1, time: 1, color: 0 }));
+  private readonly fx: Effects;
   private readonly hoverTile: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private readonly rangeRing: THREE.Mesh;
   private readonly raycaster = new THREE.Raycaster();
@@ -152,16 +148,8 @@ export class GameView {
       if (def.model) loadModel(loader, def.model).then((gltf) => this.useEnemyModel(type, gltf, def.hide ?? []), () => {});
     }
 
-    // Wölkchen (Explosionen, Rauch): ein InstancedMesh mit festem Pool; jedes lebt nur kurz (BLAST.time, SMOKE.time).
-    this.blasts = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 3),
-      new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.7, emissive: 0x3a2a1a, roughness: 1, depthWrite: false }),
-      MAX_BLASTS,
-    );
-    this.blasts.count = 0;
-    this.blasts.frustumCulled = false;
-    this.blasts.setColorAt(0, this.color.set(0xffffff));
-    this.scene.add(this.blasts);
+    // Explosionen und Mündungsrauch (Partikel-Pools, siehe fx.ts).
+    this.fx = new Effects(this.scene);
 
     // Geschosse: pro Sorte ein InstancedMesh (Pool fester Größe). Bis das Modell geladen ist, eine schlichte Ersatzform.
     this.shotTmp.rotation.order = 'YXZ'; // erst Drehen um die eigene Achse, dann Neigen, dann Richtung
@@ -202,15 +190,15 @@ export class GameView {
         const own = `attack_${tower.type}`;
         if (v?.anim?.has(own)) v.anim.play(own);
         else v?.anim?.play('attack', { timeScale: Math.max(1, 0.35 * tower.def.fireRate) });
-        // Mörser: Rauchwölkchen an der Mündung.
+        // Mörser: Blitz und Rauch an der Mündung.
         if (PROJECTILE_OF[tower.type] === 'bomb') {
           const [side, height, fwd] = PROJECTILES.bomb.from;
           const f = v?.facing ?? 0;
-          this.blast(tower.x + side * Math.cos(f) + fwd * Math.sin(f), height, tower.y - side * Math.sin(f) + fwd * Math.cos(f), SMOKE.radius, SMOKE.time, SMOKE.color);
+          this.fx.muzzle(tower.x + side * Math.cos(f) + fwd * Math.sin(f), height, tower.y - side * Math.sin(f) + fwd * Math.cos(f), Math.sin(f), Math.cos(f));
         }
       }),
-      game.events.on('shotHit', ({ tower, x, y, effect }) => {
-        if (effect === 'splash') this.blast(x, 0.3, y, BLAST.radius, BLAST.time, TOWER_COLORS[tower.type] ?? EFFECT_COLORS.splash);
+      game.events.on('shotHit', ({ x, y, effect }) => {
+        if (effect === 'splash') this.fx.explosion(x, y, SPLASH_RADIUS);
       }),
       game.events.on('waveEnd', () => all('cheer')),
       game.events.on('victory', () => all('cheer')),
@@ -254,7 +242,7 @@ export class GameView {
     this.syncTowers(dt);
     this.syncEnemies();
     this.syncShots();
-    this.syncBlasts(dt);
+    this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -425,32 +413,6 @@ export class GameView {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-  }
-
-  private blast(x: number, y: number, z: number, r: number, time: number, color: number) {
-    const b = this.blastPool.find((e) => e.t >= 1) ?? this.blastPool[0];
-    Object.assign(b, { t: 0, x, y, z, r, time, color });
-  }
-
-  // Wölkchen: wächst schnell auf seinen Radius, steigt leicht auf und fällt dann wieder zusammen.
-  private syncBlasts(dt: number) {
-    let n = 0;
-    for (const b of this.blastPool) {
-      if (b.t >= 1) continue;
-      b.t = Math.min(1, b.t + dt / b.time);
-      const grow = b.t < 0.4 ? b.t / 0.4 : 1 - (b.t - 0.4) / 0.6;
-      this.tmp.position.set(b.x, b.y + b.t * b.r * 0.3, b.z);
-      this.tmp.rotation.set(0, 0, 0);
-      this.tmp.scale.setScalar(b.r * (0.2 + 0.8 * grow) * (b.t < 1 ? 1 : 0));
-      this.tmp.updateMatrix();
-      this.blasts.setMatrixAt(n, this.tmp.matrix);
-      this.blasts.setColorAt(n++, this.color.set(b.color));
-    }
-    this.tmp.rotation.set(0, 0, 0);
-    this.tmp.scale.setScalar(1);
-    this.blasts.count = n;
-    this.blasts.instanceMatrix.needsUpdate = true;
-    if (this.blasts.instanceColor) this.blasts.instanceColor.needsUpdate = true;
   }
 
   // Gibt alle GPU-Ressourcen dieser Szene frei (beim Verlassen der Map).
