@@ -58,7 +58,8 @@ Alles von außen (Map, Claude) läuft durch `sanitizeTower` / `sanitizeWave` und
 | `menu:quit` | – | Menü → Spiel (Partie beenden, Speicher freigeben) |
 | `game:pause` / `game:resume` | – | Menü → Spiel |
 | `game:waveStart` | `{ wave, taunt }` | Spiel → Menü |
-| `game:over` | `{ won, wave }` | Spiel → Menü |
+| `game:over` | `{ won, wave, creditsEarned, creditsSpent }` | Spiel → Menü |
+| `game:credits` | `{ credits }` (bei jeder Änderung, auch beim Start) | Spiel → Menü |
 
 ```ts
 import { bus } from '../shared/events';

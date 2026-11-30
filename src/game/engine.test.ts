@@ -76,6 +76,7 @@ describe('Engine', () => {
     expect(fired).not.toContain('datacenter');
     expect(income).toBe(30);
     expect(game.credits).toBe(150 - 120 + 1 + 30);
+    expect([game.creditsEarned, game.creditsSpent]).toEqual([1 + 30, 120]); // Nuke kostet 0
   });
 
   test('Schwierigkeit skaliert Gegner-Leben', async () => {

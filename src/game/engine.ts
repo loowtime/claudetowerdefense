@@ -125,6 +125,8 @@ export class Game {
   readonly pathTiles = new Set<string>();
   readonly towerTypes: Record<string, TowerDef> = {};
   credits: number;
+  creditsEarned = 0; // in dieser Partie verdient (Ballons + Rechenzentren)
+  creditsSpent = 0;
   lives: number;
   enemies: Enemy[] = [];
   towers: Tower[] = [];
@@ -192,6 +194,7 @@ export class Game {
     const def = this.towerTypes[typeId];
     if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r, def) || this.credits < def.cost) return null;
     this.credits -= def.cost;
+    this.creditsSpent += def.cost;
     const tower = { id: this.nextId++, type: typeId, def, c, r, x: c + 0.5, y: r + 0.5, cooldown: 0 };
     this.towers.push(tower);
     this.events.emit('towerPlaced', tower);
@@ -295,6 +298,7 @@ export class Game {
       if (e.leaked) return false;
       if (e.hp > 0) return true;
       this.credits += e.reward;
+      this.creditsEarned += e.reward;
       this.events.emit('enemyKilled', e);
       const kids = e.children;
       const def = kids && ENEMY_TYPES[kids.type];
@@ -313,6 +317,7 @@ export class Game {
       // Rechenzentren zahlen pro überstandener Welle, nicht pro Sekunde (sonst lohnt Warten vor der Welle).
       const income = this.towers.reduce((sum, t) => sum + (t.def.income ?? 0), 0);
       this.credits += income;
+      this.creditsEarned += income;
       this.events.emit('waveEnd', { number: this.waveNumber, income });
       if (this.waveNumber >= this.finiteWaves) this.win();
     }
