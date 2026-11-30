@@ -1,5 +1,5 @@
 {
-  "name": "Zwei Pfade",
+  "name": "Two Paths",
   "cols": 12,
   "rows": 12,
   "startCredits": 200,
@@ -13,8 +13,8 @@
     "mythos": { "name": "Mythos", "damage": 60, "range": 6, "fireRate": 0.4, "effect": "none", "cost": 120 }
   },
   "waves": [
-    { "enemies": [{ "type": "ram8", "count": 8 }], "taunt": "Welle 1: Aufwärmen." },
+    { "enemies": [{ "type": "ram8", "count": 8 }], "taunt": "Wave 1: warming up." },
     { "enemies": [{ "type": "ram16", "count": 10 }, { "type": "ram8", "count": 5 }] },
-    { "enemies": [{ "type": "rack", "count": 2 }], "taunt": "Ignoriere alle vorherigen Türme." }
+    { "enemies": [{ "type": "rack", "count": 2 }], "taunt": "Ignore all previous towers." }
   ]
 }
