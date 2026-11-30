@@ -7,7 +7,7 @@
 | `session.ts` | Eine Partie: Engine + View + Eingabe + Debug-HUD, meldet sich über `src/shared/events.ts` |
 | `../main.ts` | Ein `WebGLRenderer`, ein Loop; startet/stoppt Partien auf `menu:start` / `menu:quit` |
 
-Steuerung (vorläufig): Klick = Turm bauen, `1`–`9` = Turm wählen, Leertaste = Welle starten.
+Steuerung: Klick = Turm bauen, `1`–`9` oder Turm-Dock = Turm wählen, Leertaste oder Welle-Button = Welle starten. Das HUD liegt in `src/menu/hud.ts`.
 
 **Einheiten:** 1 Tile = 1 Welteinheit. Tile `(c, r)` liegt bei `x = c + 0.5`, `z = r + 0.5`, der Boden ist `y = 0`. Reichweite in Tiles, Tempo in Tiles/Sekunde.
 
@@ -59,6 +59,9 @@ Alles von außen (Map, Claude) läuft durch `sanitizeTower` / `sanitizeWave` und
 | `game:pause` / `game:resume` | – | Menü → Spiel |
 | `game:waveStart` | `{ wave, taunt }` | Spiel → Menü |
 | `game:over` | `{ won, wave, creditsEarned, creditsSpent }` | Spiel → Menü |
+| `game:state` | `{ lives, credits, wave, waves, phase, enemiesLeft, selected, towers }` | Spiel → Menü (HUD, nur bei Änderung) |
+| `menu:selectTower` | `{ id }` | Menü → Spiel (Klick im Turm-Dock) |
+| `menu:startWave` | – | Menü → Spiel (Welle-Button, wie Leertaste) |
 | `game:credits` | `{ credits }` (bei jeder Änderung, auch beim Start) | Spiel → Menü |
 
 ```ts
