@@ -1,5 +1,5 @@
-// RAM-Gegner in 3D: ein Voxel-Kopf (Karikatur, gleicher Voxel-Stil wie Clawd) über einem hängenden Geister-T-Shirt
-// mit „CLOSED AI“-Aufdruck. Der Kopf neigt sich ständig nach links und rechts, das Shirt schwingt nach.
+// RAM-Gegner in 3D: ein grinsender Voxel-Kopf (Karikatur, gleicher Voxel-Stil wie Clawd) über einem hängenden weißen
+// Geister-T-Shirt mit schwarzem „CLOSED AI“-Aufdruck. Der Kopf neigt sich ständig nach links und rechts, das Shirt schwingt nach.
 // Hinter ihm hängen 1–3 RAM-Riegel an Kabeln und folgen ihm auf dem Pfad.
 // Treffer: der hinterste Riegel zerbricht in Splitter. Ohne RAM fliegt nur der Geist; platzt der, gibt es Konfetti.
 //
@@ -27,9 +27,9 @@ const FACE = [
   '.SWESSSSSWESS.',
   '.SSSSSNSSSSSS.',
   '.SSSSSNNSSSSS.',
-  '..SSSSSSSSSS..',
-  '..SSLLLLLLSS..',
-  '...SSSSSSSS...',
+  '..SLSSSSSSLS..',
+  '..SLtututuLS..',
+  '...SLLLLLLS...',
   '....SSSSSS....',
 ];
 const SHIRT_TEXT = ['CLOSED', 'AI'];
@@ -44,9 +44,11 @@ const COLORS: Record<string, number> = {
   E: 0x2b4a66, // Iris
   N: 0xd9a07e, // Nase
   L: 0xb8705c, // Lippen
-  T: 0x232323, // T-Shirt
-  c: 0x3a3a3a, // Kragen
-  w: 0xf4f1ea, // Aufdruck
+  t: 0xfbf8f2, // Zähne
+  u: 0xdcd5c8, // Zahnzwischenraum
+  T: 0xf2f0ea, // T-Shirt (weiß)
+  c: 0xd6d1c7, // Kragen
+  w: 0x1a1a1a, // Aufdruck (schwarz)
 };
 
 // 3×5-Pixelschrift für den Aufdruck
@@ -227,7 +229,7 @@ function pointAt(path: Enemy['path'], d: number, out: THREE.Vector3) {
 }
 
 const RAM_BITS = [0x1e6a3a, 0x2f8a4e, 0x161616, 0xe2b04f];
-const GHOST_BITS = [0xeab894, 0x3b2a20, 0x232323, 0xf4f1ea, 0x1e6a3a, 0xe2b04f];
+const GHOST_BITS = [0xeab894, 0x3b2a20, 0xf2f0ea, 0x1a1a1a, 0x1e6a3a, 0xe2b04f];
 const SHIRT_HEIGHT = SHIRT_H * SHIRT_V;
 
 export class AltmanView {
