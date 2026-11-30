@@ -29,8 +29,11 @@ describe('Engine', () => {
     while (!game.shots.length && game.time < 20) game.update(1 / 60);
     const enemy = game.shots[0].target;
     expect(enemy.hp).toBe(enemy.maxHp); // Dart ist unterwegs, noch kein Schaden
+    const hits: string[] = [];
+    game.events.on('shotHit', ({ tower }) => hits.push(tower.type));
     run(game, 0.5);
     expect(enemy.hp).toBeLessThan(enemy.maxHp);
+    expect(hits[0]).toBe('haiku');
   });
 
   test('Gegner ohne Türme laufen durch, bis Game Over', async () => {
