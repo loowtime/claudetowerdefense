@@ -67,7 +67,7 @@ Details und Beispiele: [`src/game/README.md`](src/game/README.md). Alle Inhalte 
 | `game:over` | `{ won, wave, creditsEarned, creditsSpent }` | Spiel → Menü |
 | `game:credits` | `{ credits }`: aktueller Kontostand, bei jeder Änderung | Spiel → Menü (HUD) |
 
-Kartenwahl und Tower-Übersicht lesen `MAPS` und `TOWER_TYPES` aus `src/shared/content.ts`. Solange das Menü kein `menu:start` sendet, startet das Spiel direkt (`src/main.ts`).
+Kartenwahl und Tower-Übersicht lesen `MAPS` und `TOWER_TYPES` aus `src/shared/content.ts`. Das Menü sendet `menu:start` (immer `difficulty: 'normal'`). Direkt ins Spiel ohne Menü: `?map=<id>`.
 
 **Was die Engine von den 3D-Assets erwartet** (passend zu `docs/asset-plan.md`)
 - Modell eintragen: `model: 'assets/…glb'` am Turm oder Gegner in `content.ts`. Nur Pfade unter `public/assets/` werden geladen. Ohne Modell gibt es Platzhalter.

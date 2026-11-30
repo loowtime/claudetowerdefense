@@ -1,11 +1,11 @@
 import { MAPS } from '../shared/content';
 import type { AppEvents, EventBus } from '../shared/events';
-import { DEFAULT_DIFFICULTY, SKINS, START_TOKENS } from './data';
+import { DEFAULT_DIFFICULTY, SKINS, START_CREDITS } from './data';
 import * as S from './screens';
 import './menu.css';
 
 type MenuScreen = 'main' | 'karten' | 'shop' | 'erfolge' | 'einstellungen';
-type Screen = MenuScreen | 'pause' | 'ende' | 'none';
+type Screen = MenuScreen | 'laden' | 'pause' | 'ende' | 'none';
 
 const MENU_SCREENS: MenuScreen[] = ['main', 'karten', 'shop', 'erfolge', 'einstellungen'];
 
@@ -17,9 +17,10 @@ const MENU_SCREENS: MenuScreen[] = ['main', 'karten', 'shop', 'erfolge', 'einste
 export class Menu {
   private screen: Screen = 'none';
   private mapId = MAPS.demo ? 'demo' : Object.keys(MAPS)[0];
-  private tokens = START_TOKENS;
+  private tokens = START_CREDITS;
   private owned = new Set<string>(['haiku-dew']);
   private result = { won: false, wave: 0 };
+  private load = { done: 0, total: 0, tip: Math.floor(Math.random() * 100) };
 
   constructor(
     private root: HTMLElement,
@@ -37,7 +38,7 @@ export class Menu {
   /** Startet im Screen aus der URL (#/karten usw.), sonst Hauptmenü. */
   fromHash(): void {
     const name = location.hash.replace(/^#\/?/, '') as MenuScreen;
-    if (this.screen === 'pause' || this.screen === 'ende') return;
+    if (this.screen === 'laden' || this.screen === 'pause' || this.screen === 'ende') return;
     if (MENU_SCREENS.includes(name)) this.show(name);
     else if (name === ('' as MenuScreen) || this.screen !== 'none') this.show('main');
   }
@@ -62,6 +63,7 @@ export class Menu {
       case 'shop': return S.shopScreen(this.tokens, this.owned);
       case 'erfolge': return S.achievementScreen();
       case 'einstellungen': return S.settingsScreen();
+      case 'laden': return S.loadingScreen(this.load.done, this.load.total, this.load.tip);
       case 'pause': return S.pauseScreen();
       case 'ende': return S.endScreen(this.result.won, this.result.wave);
       case 'none': return '';
@@ -112,6 +114,21 @@ export class Menu {
     } else if (MENU_SCREENS.includes(this.screen as MenuScreen) && this.screen !== 'main') {
       this.show('main');
     }
+  }
+
+  /** Ladebildschirm zeigen bzw. Fortschritt aktualisieren. */
+  loading(done: number, total: number): void {
+    this.load.done = done;
+    this.load.total = total;
+    if (this.screen !== 'laden') this.show('laden');
+    else this.root.innerHTML = this.render();
+  }
+
+  /** Nach dem Laden in den Screen aus der URL (sonst Hauptmenü). */
+  ready(): void {
+    this.screen = 'none';
+    this.fromHash();
+    if (this.screen === 'none') this.show('main');
   }
 
   private resume(): void {

@@ -327,6 +327,21 @@ select {
 .seg input:checked + span { background: var(--paper); color: var(--ink); }
 .seg input:focus-visible + span { outline: 2px solid var(--clay); outline-offset: 2px; }
 
+/* ---------- Ladebildschirm ---------- */
+
+#ui[data-screen='laden'] {
+  display: grid;
+  align-items: end;
+  background: linear-gradient(0deg, rgb(30 23 20 / 0.92) 0%, rgb(30 23 20 / 0.4) 45%, transparent 70%);
+}
+.loading { padding: 0 var(--gutter) clamp(32px, 9vh, 96px); max-width: 640px; }
+.loading .title .t1 { font-size: clamp(48px, 7vw, 96px); }
+.loading .title .t2 { font-size: clamp(26px, 3.6vw, 48px); }
+.load-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 28px; }
+.load-bar span { display: block; height: 100%; background: var(--clay); transition: width 0.25s; }
+.load-text { margin: 12px 0 0; font-size: 16px; color: var(--paper); font-variant-numeric: tabular-nums; }
+.load-tip { margin: 6px 0 0; font-size: 16px; color: var(--muted); max-width: 46ch; }
+
 /* ---------- Pause & Ende ---------- */
 
 #ui[data-screen='pause'], #ui[data-screen='ende'] {
