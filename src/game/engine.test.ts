@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { MAPS } from '../shared/content';
-import { Game, sanitizeTower } from './engine';
+import { ENEMY_TYPES, MAPS } from '../shared/content';
+import { RAM_GAP, RAM_STICKS } from './altman';
+import { Game, sanitizeTower, SPAWN_INTERVAL } from './engine';
 
 const run = (game: Game, seconds: number) => { for (let i = 0; i < seconds * 60; i++) game.update(1 / 60); };
 const bugs = (count: number, type = 'ram8') => () => ({ enemies: [{ type, count }] });
@@ -8,7 +9,25 @@ const NUKE = { name: 'Nuke', damage: 500, range: 8, fireRate: 10, cost: 0 };
 
 describe('Engine', () => {
   test('Maps werden aus src/shared/maps geladen', () => {
-    expect(Object.keys(MAPS).sort()).toEqual(['demo', 'sanfrancisco', 'twopaths']);
+    // Neue JSON-Dateien kommen automatisch dazu, daher nur Mindestbestand prüfen
+    expect(Object.keys(MAPS)).toEqual(expect.arrayContaining(['demo', 'sanfrancisco', 'twopaths']));
+  });
+
+  test('Spawn-Abstand: lange Gegner (spacing) kommen weiter auseinander, kurze im Grundtakt', async () => {
+    const game = new Game(MAPS.demo, { waveProvider: () => ({ enemies: [{ type: 'ram8', count: 2 }, { type: 'altman', count: 2 }] }) });
+    await game.startWave();
+    const at = game.spawnQueue.map((s) => s.at);
+    const ram8 = ENEMY_TYPES.ram8;
+    expect(at[1] - at[0]).toBeCloseTo(Math.max(SPAWN_INTERVAL, ram8.spacing! / ram8.speed));
+    expect(at[3] - at[2]).toBeCloseTo(Math.max(SPAWN_INTERVAL, ENEMY_TYPES.altman.spacing! / ENEMY_TYPES.altman.speed));
+  });
+
+  test('spacing reicht für die nachgezogenen RAM-Riegel', () => {
+    for (const [type, sticks] of Object.entries(RAM_STICKS)) {
+      const def = ENEMY_TYPES[type];
+      expect(def, type).toBeDefined();
+      expect(def.spacing ?? 0, type).toBeGreaterThanOrEqual(sticks * RAM_GAP * (def.scale ?? 1));
+    }
   });
 
   test('Map-Gelände: Wasser und Deko sind nicht bebaubar, der Weg bleibt begehbar', () => {
@@ -46,7 +65,7 @@ describe('Engine', () => {
     expect(game.canBuild(25, 7, game.towerTypes.datacenter)).toBe(false); // Deko-Rechenzentrum auf der Karte
   });
 
-    test('Darts fliegen erst zum Ziel, dann gibt es Schaden', async () => {
+  test('Darts fliegen erst zum Ziel, dann gibt es Schaden', async () => {
     const game = new Game(MAPS.demo, { waveProvider: bugs(1) });
     game.placeTower('haiku', 3, 3);
     await game.startWave();

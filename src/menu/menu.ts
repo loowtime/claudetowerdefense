@@ -1,4 +1,4 @@
-import { MAPS } from '../shared/content';
+import { DEFAULT_MAP } from '../shared/content';
 import type { AppEvents, EventBus } from '../shared/events';
 import { DEFAULT_DIFFICULTY, SKINS, START_CREDITS } from './data';
 import * as S from './screens';
@@ -16,7 +16,7 @@ const MENU_SCREENS: MenuScreen[] = ['main', 'karten', 'shop', 'erfolge', 'einste
  */
 export class Menu {
   private screen: Screen = 'none';
-  private mapId = MAPS.demo ? 'demo' : Object.keys(MAPS)[0];
+  private mapId = DEFAULT_MAP; // gleiche Karte wie die Vorschau im Hintergrund
   private tokens = START_CREDITS;
   private owned = new Set<string>(['haiku-dew']);
   private result = { won: false, wave: 0 };
@@ -29,7 +29,8 @@ export class Menu {
   ) {
     root.addEventListener('click', (e) => this.onClick(e));
     window.addEventListener('keydown', (e) => this.onKey(e));
-    window.addEventListener('hashchange', () => this.fromHash());
+    // Während einer Partie (screen 'none') ignorieren: sonst öffnet Browser-Zurück ein Menü über dem laufenden Spiel
+    window.addEventListener('hashchange', () => this.screen !== 'none' && this.fromHash());
     bus.on('game:over', (r) => {
       this.result = r;
       this.show('ende');

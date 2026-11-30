@@ -8,7 +8,7 @@ import { atLeast, preloadModels } from './menu/assets';
 import { Hud } from './menu/hud';
 import { renderTowerIcons, snapshot } from './menu/icons';
 import { Menu } from './menu/menu';
-import { MAPS, TOWER_TYPES } from './shared/content';
+import { DEFAULT_MAP, MAPS, TOWER_TYPES } from './shared/content';
 import { bus } from './shared/events';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -39,7 +39,7 @@ const PREVIEW_TOWERS = ['haiku', 'sonnet', 'opus', 'fable', 'sonnet', 'haiku', '
 const PREVIEW_DATACENTERS = 2;
 const PREVIEW_WAVE_PAUSE = 1.5; // Sekunden zwischen den Wellen
 let preview: { game: Game; view: GameView; wait: number } | null = null;
-let previewMapId = MAPS.sanfrancisco ? 'sanfrancisco' : Object.keys(MAPS)[0];
+let previewMapId = DEFAULT_MAP;
 
 function createPreview(mapId: string) {
   const game = new Game(MAPS[mapId]);
@@ -121,6 +121,7 @@ bus.on('menu:start', ({ mapId, difficulty }) => {
   if (!map) return console.error(`Unbekannte Map "${mapId}". Vorhanden: ${Object.keys(MAPS).join(', ')}`);
   stop();
   disposePreview(); // Vorschau freigeben, solange gespielt wird
+  previewMapId = mapId; // nach dem Beenden zeigt die Vorschau die gespielte Karte
   session = new GameSession(renderer, loader, map, difficulty);
   last = performance.now();
   renderer.setAnimationLoop((now) => {
@@ -162,13 +163,7 @@ async function renderMapPhotos(): Promise<Record<string, string>> {
   for (const [id, map] of Object.entries(MAPS)) {
     await nextFrame();
     const view = new GameView(renderer, new Game(map), loader);
-    // Eigene Foto-Kamera statt der Spielkamera (die lässt Platz fürs HUD und passt sich ans Fenster an):
-    // gleicher Blickwinkel wie im Spiel, Abstand so, dass die Karte das 5:3-Bild füllt.
-    const size = Math.max(map.cols, map.rows);
-    view.camera.aspect = 5 / 3; // wie .map-preview in menu.css
-    view.camera.updateProjectionMatrix();
-    view.camera.position.set(map.cols / 2, size * 0.68, map.rows / 2 + size * 0.5);
-    view.camera.lookAt(map.cols / 2, 0, map.rows / 2);
+    view.fitCamera(5 / 3); // Spielkamera, aber fürs 5:3-Bild (wie .map-preview in menu.css)
     photos[id] = snapshot(renderer, view.scene, view.camera, 600, 360);
     view.dispose();
   }
