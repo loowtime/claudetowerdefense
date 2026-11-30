@@ -14,8 +14,13 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 const OUT = 'public/assets/towers/clawd.glb';
 const U = 0.08; // 1 Pixel des Sprites = 0.08 Einheiten → Clawd ist ca. 0.96 breit (mit Armen) und 0.64 hoch
-const ORANGE = 0xd97757; // gleiche Farbe wie TOWER_COLORS.opus / Claude-Orange
+const ORANGE = 0xd97757; // Claude-Orange, zugleich Modellfarbe von Sonnet (CLAUDE.md)
 const BLACK = 0x1a1a1a;
+const NINJA = 0x2a2420; // Stoff von Stirnband und Maske
+const GOLD = 0xe2b04f; // Modellfarbe von Opus (CLAUDE.md)
+const STEEL = 0x4a3c34; // Sockel-Farbe aus der Palette, hier für Rohr und Riemen
+const LAVENDER = 0xb8a7ff; // Modellfarbe von Fable (CLAUDE.md)
+const VIOLET = 0x6a5acd; // dunklere Maske und Umhang-Innenseite
 
 // Ein Material für alles; die Farbe steckt in den Vertex-Farben.
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, flatShading: true });
@@ -65,6 +70,95 @@ body.add(
   socket('socket_muzzle', 0, 4, 3.5),
 );
 
+// ---------- Accessoires ----------
+// Jeder Turm-Typ bekommt ein Kind-Objekt acc_<turm-id>; das Spiel blendet alle anderen aus (siehe src/game/README.md).
+// Sie hängen am Körper, damit sie Wippen, Springen und Stauchen mitmachen.
+
+// Claude-Sternchen ✳ als vier gekreuzte Leisten in der XY-Ebene (zeigt nach vorn), Mitte bei (x, y, z) in Pixeln.
+function star(name: string, color: number, x: number, y: number, z: number, size: number) {
+  const g = new THREE.Group();
+  g.name = name;
+  g.position.set(x * U, y * U, z * U);
+  for (let i = 0; i < 4; i++) {
+    const ray = box(`${name}_${i}`, color, [-size / 2, -0.15, 0, size / 2, 0.15, 0.2]);
+    ray.rotation.z = (i * Math.PI) / 4;
+    g.add(ray);
+  }
+  return g;
+}
+
+// Sonnet = Ninja: Stirnband mit wehenden Enden und ✳ vorn, Maske über der unteren Gesichtshälfte (Augen bleiben frei).
+const sonnet = new THREE.Group();
+sonnet.name = 'acc_sonnet';
+sonnet.add(
+  box('headband', NINJA, [-4.65, 5.05, -3.15, 4.65, 5.8, 3.15]),
+  box('knot', NINJA, [-0.6, 4.9, -3.6, 0.6, 5.95, -3.15]),
+  box('mask', NINJA, [-4.65, 0.8, 2.9, 4.65, 2.6, 3.2]),
+  box('mask_L', NINJA, [4.5, 0.8, 0, 4.65, 2.6, 3.2]),
+  box('mask_R', NINJA, [-4.65, 0.8, 0, -4.5, 2.6, 3.2]),
+  star('emblem', ORANGE, 0, 5.42, 3.15, 1.7),
+);
+// Bandenden: Drehpunkt am Knoten, damit sie in "idle" wehen können.
+for (const [name, side] of [['tail_L', 1], ['tail_R', -1]] as const) {
+  const tail = box(name, NINJA, [0, -0.3, -2.6, 0.5, 0.3, 0], [0, 0, 0]);
+  tail.position.set(side * 0.3 * U, 5.42 * U, -3.6 * U);
+  tail.rotation.set(-0.5, side * 0.35, 0);
+  sonnet.add(tail);
+}
+body.add(sonnet);
+
+// Zylinder mit Radius r und Länge len (Pixel) entlang Y, Fuß im Ursprung des Knotens.
+function cyl(name: string, color: number, r: number, len: number, segments = 7) {
+  const geo = new THREE.CylinderGeometry(r * U, r * U, len * U, segments).translate(0, (len / 2) * U, 0);
+  const c = new THREE.Color(color);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = name;
+  return mesh;
+}
+
+// Opus = Sprengmeister: goldener Bauhelm mit Schirm und Kamm, Mörser-Rohr schräg auf dem Rücken mit Riemen.
+const opus = new THREE.Group();
+opus.name = 'acc_opus';
+opus.add(
+  box('helmet_brim', GOLD, [-4.8, 6, -3.6, 4.8, 6.45, 4.4]),
+  box('helmet_dome', GOLD, [-3.8, 6.45, -2.8, 3.8, 8.2, 2.8]),
+  box('helmet_ridge', GOLD, [-0.6, 8.2, -2.8, 0.6, 8.7, 2.8]),
+  box('strap_L', STEEL, [4.5, 0.5, -3.1, 4.65, 6, -2.3]),
+  box('strap_R', STEEL, [-4.65, 0.5, -3.1, -4.5, 6, -2.3]),
+  box('strap_back', STEEL, [-4.65, 2.2, -3.25, 4.65, 3, -3]),
+  box('cannon_mount', STEEL, [-6, 2.2, -4.2, -4.5, 3.4, -3]),
+);
+// Rohr: Drehpunkt hinten an der rechten Schulter, schräg nach oben und vorn; "attack" lässt es zurückstoßen.
+const cannon = new THREE.Group();
+cannon.name = 'cannon';
+cannon.position.set(-5.9 * U, 3 * U, -3.6 * U); // rechte Schulter (Clawd schaut nach +Z)
+cannon.rotation.x = THREE.MathUtils.degToRad(35); // kippt die Mündung Richtung +Z (nach vorn)
+cannon.add(cyl('cannon_tube', STEEL, 1.3, 7), cyl('cannon_rim', GOLD, 1.6, 0.8));
+cannon.children[1].position.y = 6.4 * U; // goldener Ring an der Mündung
+opus.add(cannon);
+body.add(opus);
+
+// Fable = Superheld: lavendelfarbener Umhang (zwei Teile, damit er wehen kann), Domino-Maske um die Augen,
+// goldenes ✳ auf der Brust. Das Schweben macht das Spiel (view.ts), damit es auch beim Angriff bleibt.
+const fable = new THREE.Group();
+fable.name = 'acc_fable';
+fable.add(
+  box('mask_band', VIOLET, [-4.65, 2.9, -3.15, 4.65, 5.1, 3.1]), // Band ums Gesicht, Augen stehen davor (z bis 3.25)
+  box('collar', LAVENDER, [-4.7, 5.6, -3.4, 4.7, 6.2, -2.2]),
+  star('chest', GOLD, 0, 1.6, 3.05, 2),
+);
+// Umhang: oberer Teil hängt an den Schultern hinten, unterer Teil hängt am oberen; beide drehen sich um X
+// (positive Winkel = nach hinten wehen).
+const capeTop = box('cape_top', LAVENDER, [-4.4, -3.2, -0.35, 4.4, 0, 0], [0, 0, 0]);
+capeTop.position.set(0, 5.8 * U, -3.4 * U);
+const capeBottom = box('cape_bottom', LAVENDER, [-4.6, -3.6, -0.35, 4.6, 0, 0], [0, 0, 0]);
+capeBottom.position.set(0, -3.2 * U, 0);
+capeBottom.add(box('cape_lining', VIOLET, [-4.4, -3.4, 0, 4.4, -0.2, 0.1]));
+capeTop.add(capeBottom);
+fable.add(capeTop);
+body.add(fable);
+
 // ---------- Animationen ----------
 const rad = THREE.MathUtils.degToRad;
 const q = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(x), rad(y), rad(z))).toArray();
@@ -79,6 +173,10 @@ const idle = new THREE.AnimationClip('idle', 2, [
   vec('body', 'scale', [0, 1, 2], [[1, 1, 1], [1.03, 0.95, 1.03], [1, 1, 1]]),
   rot('arm_L', [0, 1, 2], [[0, 0, 0], [0, 0, 12], [0, 0, 0]]),
   rot('arm_R', [0, 1, 2], [[0, 0, 0], [0, 0, -12], [0, 0, 0]]),
+  rot('tail_L', [0, 0.5, 1, 1.5, 2], [[-29, 20, 0], [-15, 32, 0], [-29, 20, 0], [-38, 10, 0], [-29, 20, 0]]),
+  rot('tail_R', [0, 0.5, 1, 1.5, 2], [[-29, -20, 0], [-38, -10, 0], [-29, -20, 0], [-15, -32, 0], [-29, -20, 0]]),
+  rot('cape_top', [0, 0.5, 1, 1.5, 2], [[5, 0, 0], [9, 0, 2], [6, 0, 0], [10, 0, -2], [5, 0, 0]]),
+  rot('cape_bottom', [0, 0.5, 1, 1.5, 2], [[4, 0, 0], [12, 0, 0], [3, 0, 0], [14, 0, 0], [4, 0, 0]]),
   blink,
   vec('eye_R', 'scale', Array.from(blink.times), [[1, 1, 1], [1, 1, 1], [1, 0.1, 1], [1, 1, 1], [1, 1, 1]]),
 ]);
@@ -103,6 +201,8 @@ const attack = new THREE.AnimationClip('attack', 0.35, [
   rot('arm_L', T, [[0, 0, 0], [0, 20, 0], [0, -40, 0], [0, 0, 0]]),
   rot('arm_R', T, [[0, 0, 0], [0, -20, 0], [0, 40, 0], [0, 0, 0]]),
   ...eyes(T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
+  // Opus: Rohr stößt beim Schuss zurück (bei anderen Türmen ausgeblendet, schadet dort nicht).
+  rot('cannon', T, [[35, 0, 0], [30, 0, 0], [48, 0, 0], [35, 0, 0]]),
 ]);
 
 // alert (0.6 s, Loop): Gegner in Reichweite – hibbeliges Hüpfen, Arme hoch, große Augen.
@@ -149,7 +249,35 @@ const sad = new THREE.AnimationClip('sad', 1.5, [
   ...eyes(S, [[1, 1, 1], [1, 0.4, 1], [1, 0.45, 1]], [[0, 0], [0, -0.6], [0, -0.5]]),
 ]);
 
-const CLIPS = [idle, alert, attack, look, place, cheer, sad];
+// attack_opus (0.8 s, einmalig): Abschuss aus dem Mörser. Das Spiel nimmt attack_<turm-id>, wenn es den Clip gibt.
+// Sofort Rückstoß (Rohr kippt hoch und rutscht zurück, Clawd lehnt sich nach hinten und kneift die Augen zu),
+// danach Nachladen (Rohr senkt sich, Clawd federt nach vorn) und zurück in die Ruhe.
+const CANNON = [-5.9 * U, 3 * U, -3.6 * U];
+const K = [0, 0.06, 0.2, 0.45, 0.65, 0.8];
+const attackOpus = new THREE.AnimationClip('attack_opus', 0.8, [
+  rot('cannon', K, [[35, 0, 0], [18, 0, 0], [28, 0, 0], [44, 0, 0], [38, 0, 0], [35, 0, 0]]),
+  vec('cannon', 'position', K, [CANNON, [CANNON[0], CANNON[1] - 0.04, CANNON[2] - 0.05], [CANNON[0], CANNON[1] - 0.015, CANNON[2] - 0.02], CANNON, CANNON, CANNON]),
+  rot('body', K, [[0, 0, 0], [-12, 0, 0], [-5, 0, 0], [4, 0, 0], [0, 0, 0], [0, 0, 0]]),
+  vec('body', 'position', K, [[0, BODY_Y, 0], [0, BODY_Y, -0.06], [0, BODY_Y, -0.025], [0, BODY_Y, 0.01], [0, BODY_Y, 0], [0, BODY_Y, 0]]),
+  vec('body', 'scale', K, [[1, 1, 1], [1.08, 0.88, 1.08], [0.96, 1.06, 0.96], [1.03, 0.95, 1.03], [1, 1, 1], [1, 1, 1]]),
+  rot('arm_R', K, [[0, 0, -40], [0, 0, -65], [0, 0, -50], [0, 0, -55], [0, 0, -40], [0, 0, 0]]),
+  rot('arm_L', K, [[0, 0, 0], [0, -30, 20], [0, -15, 10], [0, 0, 0], [0, 0, 0], [0, 0, 0]]),
+  ...eyes(K, [[1, 1, 1], [1, 0.3, 1], [1, 0.6, 1], [1, 1.15, 1], [1, 1, 1], [1, 1, 1]]),
+]);
+
+// attack_fable (0.25 s, einmalig): Superhelden-Stoß – beide Arme nach vorn, Umhang fliegt nach hinten.
+// Fable schießt sehr schnell; der Clip startet bei jedem Schuss neu und wirkt dann wie Dauerfeuer.
+const F = [0, 0.06, 0.25];
+const attackFable = new THREE.AnimationClip('attack_fable', 0.25, [
+  rot('arm_L', F, [[0, -50, 10], [0, -75, 15], [0, -50, 10]]),
+  rot('arm_R', F, [[0, 50, -10], [0, 75, -15], [0, 50, -10]]),
+  vec('body', 'position', F, [[0, BODY_Y, 0.01], [0, BODY_Y, 0.04], [0, BODY_Y, 0.01]]),
+  rot('cape_top', F, [[18, 0, 0], [26, 0, 0], [18, 0, 0]]),
+  rot('cape_bottom', F, [[14, 0, 0], [22, 0, 0], [14, 0, 0]]),
+  ...eyes(F, [[1, 0.7, 1], [1, 0.6, 1], [1, 0.7, 1]]),
+]);
+
+const CLIPS = [idle, alert, attack, attackOpus, attackFable, look, place, cheer, sad];
 
 // ---------- Export ----------
 // GLTFExporter nutzt FileReader aus dem Browser; in Node reicht dieser kleine Ersatz.
