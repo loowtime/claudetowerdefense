@@ -1,4 +1,6 @@
-// Erzeugt das Basis-Clawd-Modell (public/assets/towers/clawd.glb) aus Code: Voxel-Look, ein Material, Clips "idle" + "attack".
+// Erzeugt das Basis-Clawd-Modell (public/assets/towers/clawd.glb) aus Code: Voxel-Look, ein Material, 7 Animations-Clips:
+//   Loops: idle (Ruhe), alert (Gegner in Reichweite)
+//   Einmalig: attack (Schuss), look (umschauen), place (gebaut), cheer (Welle geschafft), sad (Game Over)
 // Ausführen: npm run assets:clawd
 // Aufbau (Ursprung unten mittig, Blick nach +Z, 1 Tile = 1 Einheit):
 //   clawd
@@ -81,6 +83,18 @@ const idle = new THREE.AnimationClip('idle', 2, [
   vec('eye_R', 'scale', Array.from(blink.times), [[1, 1, 1], [1, 1, 1], [1, 0.1, 1], [1, 1, 1], [1, 1, 1]]),
 ]);
 
+// Beide Augen bekommen dieselbe Bewegung; Positionen relativ zur Ruhelage.
+const EYE_L = [2, 4, 3.1].map((v) => v * U);
+const EYE_R = [-2, 4, 3.1].map((v) => v * U);
+const eyes = (times: number[], scales: number[][], offsets?: number[][]) => [
+  vec('eye_L', 'scale', times, scales),
+  vec('eye_R', 'scale', times, scales),
+  ...(offsets ? [
+    vec('eye_L', 'position', times, offsets.map(([x, y]) => [EYE_L[0] + x * U, EYE_L[1] + y * U, EYE_L[2]])),
+    vec('eye_R', 'position', times, offsets.map(([x, y]) => [EYE_R[0] + x * U, EYE_R[1] + y * U, EYE_R[2]])),
+  ] : []),
+];
+
 // attack (0.35 s, einmalig): ausholen (zurück + stauchen), nach vorn schnellen, Arme nach vorn, zurück in Ruhe.
 const T = [0, 0.08, 0.15, 0.35];
 const attack = new THREE.AnimationClip('attack', 0.35, [
@@ -88,9 +102,54 @@ const attack = new THREE.AnimationClip('attack', 0.35, [
   vec('body', 'scale', T, [[1, 1, 1], [1.06, 0.9, 1.06], [0.95, 1.08, 0.95], [1, 1, 1]]),
   rot('arm_L', T, [[0, 0, 0], [0, 20, 0], [0, -40, 0], [0, 0, 0]]),
   rot('arm_R', T, [[0, 0, 0], [0, -20, 0], [0, 40, 0], [0, 0, 0]]),
-  vec('eye_L', 'scale', T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
-  vec('eye_R', 'scale', T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
+  ...eyes(T, [[1, 1, 1], [1, 0.5, 1], [1, 1.1, 1], [1, 1, 1]]),
 ]);
+
+// alert (0.6 s, Loop): Gegner in Reichweite – hibbeliges Hüpfen, Arme hoch, große Augen.
+const A = [0, 0.15, 0.3, 0.45, 0.6];
+const alert = new THREE.AnimationClip('alert', 0.6, [
+  vec('body', 'position', A, [[0, BODY_Y, 0], [0, BODY_Y + 0.035, 0], [0, BODY_Y, 0], [0, BODY_Y + 0.035, 0], [0, BODY_Y, 0]]),
+  vec('body', 'scale', A, [[1.04, 0.94, 1.04], [0.98, 1.04, 0.98], [1.04, 0.94, 1.04], [0.98, 1.04, 0.98], [1.04, 0.94, 1.04]]),
+  rot('arm_L', A, [[0, 0, 25], [0, 0, 40], [0, 0, 25], [0, 0, 40], [0, 0, 25]]),
+  rot('arm_R', A, [[0, 0, -25], [0, 0, -40], [0, 0, -25], [0, 0, -40], [0, 0, -25]]),
+  ...eyes(A, [[1, 1.15, 1], [1, 1.15, 1], [1, 1.15, 1], [1, 1.15, 1], [1, 1.15, 1]]),
+]);
+
+// look (3 s, einmalig): schaut sich um – Augen und Körper erst nach links, dann nach rechts.
+const L = [0, 0.4, 1.2, 1.6, 2.4, 3];
+const look = new THREE.AnimationClip('look', 3, [
+  rot('body', L, [[0, 0, 0], [0, 15, 0], [0, 15, 0], [0, -15, 0], [0, -15, 0], [0, 0, 0]]),
+  ...eyes(L, L.map(() => [1, 1, 1]), [[0, 0], [0.8, 0.3], [0.8, 0.3], [-0.8, 0.3], [-0.8, 0.3], [0, 0]]),
+]);
+
+// place (0.5 s, einmalig): ploppt beim Bauen aus dem Boden, mit Überschwingen.
+const P = [0, 0.2, 0.32, 0.5];
+const place = new THREE.AnimationClip('place', 0.5, [
+  vec('clawd', 'scale', P, [[0.01, 0.01, 0.01], [1.2, 0.8, 1.2], [0.9, 1.15, 0.9], [1, 1, 1]]),
+  vec('clawd', 'position', P, [[0, 0, 0], [0, 0.1, 0], [0, 0.02, 0], [0, 0, 0]]),
+]);
+
+// cheer (1.2 s, einmalig): Welle geschafft – zwei Freudensprünge, Arme hoch, glückliche Augen (^^).
+const C = [0, 0.1, 0.3, 0.45, 0.65, 0.85, 1.2];
+const cheer = new THREE.AnimationClip('cheer', 1.2, [
+  vec('clawd', 'position', C, [[0, 0, 0], [0, 0, 0], [0, 0.18, 0], [0, 0, 0], [0, 0.18, 0], [0, 0, 0], [0, 0, 0]]),
+  vec('body', 'scale', C, [[1, 1, 1], [1.08, 0.88, 1.08], [0.95, 1.08, 0.95], [1.08, 0.88, 1.08], [0.95, 1.08, 0.95], [1.06, 0.9, 1.06], [1, 1, 1]]),
+  rot('arm_L', C, [[0, 0, 0], [0, 0, 20], [0, 0, 75], [0, 0, 50], [0, 0, 75], [0, 0, 50], [0, 0, 0]]),
+  rot('arm_R', C, [[0, 0, 0], [0, 0, -20], [0, 0, -75], [0, 0, -50], [0, 0, -75], [0, 0, -50], [0, 0, 0]]),
+  ...eyes(C, [[1, 1, 1], [1, 0.35, 1], [1, 0.35, 1], [1, 0.35, 1], [1, 0.35, 1], [1, 0.35, 1], [1, 1, 1]]),
+]);
+
+// sad (1.5 s, einmalig, bleibt am Ende stehen): Game Over – sackt zusammen, schaut nach unten, Arme hängen.
+const S = [0, 0.6, 1.5];
+const sad = new THREE.AnimationClip('sad', 1.5, [
+  vec('body', 'scale', S, [[1, 1, 1], [1.05, 0.86, 1.05], [1.04, 0.88, 1.04]]),
+  rot('body', S, [[0, 0, 0], [10, 0, 0], [8, 0, 0]]),
+  rot('arm_L', S, [[0, 0, 0], [0, 0, -30], [0, 0, -25]]),
+  rot('arm_R', S, [[0, 0, 0], [0, 0, 30], [0, 0, 25]]),
+  ...eyes(S, [[1, 1, 1], [1, 0.4, 1], [1, 0.45, 1]], [[0, 0], [0, -0.6], [0, -0.5]]),
+]);
+
+const CLIPS = [idle, alert, attack, look, place, cheer, sad];
 
 // ---------- Export ----------
 // GLTFExporter nutzt FileReader aus dem Browser; in Node reicht dieser kleine Ersatz.
@@ -105,10 +164,10 @@ class NodeFileReader {
 
 const scene = new THREE.Scene();
 scene.add(root);
-const glb = (await new GLTFExporter().parseAsync(scene, { binary: true, animations: [idle, attack] })) as ArrayBuffer;
+const glb = (await new GLTFExporter().parseAsync(scene, { binary: true, animations: CLIPS })) as ArrayBuffer;
 mkdirSync('public/assets/towers', { recursive: true });
 writeFileSync(OUT, Buffer.from(glb));
 
 let tris = 0;
 root.traverse((o) => { if ((o as THREE.Mesh).isMesh) tris += ((o as THREE.Mesh).geometry.index?.count ?? 0) / 3; });
-console.log(`${OUT}: ${(glb.byteLength / 1024).toFixed(1)} KB, ${tris} Dreiecke, Clips: idle, attack`);
+console.log(`${OUT}: ${(glb.byteLength / 1024).toFixed(1)} KB, ${tris} Dreiecke, Clips: ${CLIPS.map((c) => c.name).join(', ')}`);
