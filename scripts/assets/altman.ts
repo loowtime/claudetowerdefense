@@ -1,5 +1,5 @@
 // Vorschau für die RAM-Gegner: npm run dev → http://localhost:5173/scripts/assets/altman.html
-// Alle Stufen (64 GB → 16 GB → 8 GB → nur Kopf) fliegen hintereinander über einen Rundkurs.
+// Alle Stufen (Rack mit rotem Shirt → 64 GB → 16 GB → 8 GB → nur Kopf) fliegen hintereinander über einen Rundkurs.
 // „Treffer“ (Leertaste) lässt bei allen eine Stufe platzen. Gesicht ändern: FACE in src/game/altman.ts.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -39,10 +39,10 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.5, 0);
 
 const view = new AltmanView(scene);
-const START = ['ram64', 'ram16', 'ram8', 'altman'];
+const START = ['rack', 'ram64', 'ram16', 'ram8', 'altman'];
 let enemies: Enemy[] = [];
 const reset = () => {
-  enemies = START.map((type, i) => ({ id: i, type, ...ENEMY_TYPES[type], path, d: 40 - i * 3.6, x: 0, y: 0 }) as unknown as Enemy);
+  enemies = START.map((type, i) => ({ id: i, type, ...ENEMY_TYPES[type], path, d: 40 - i * 4.4, x: 0, y: 0 }) as unknown as Enemy);
   info();
 };
 const info = () => (document.querySelector('#info')!.textContent = enemies.map((e) => e.type).join('  ') || 'alle geplatzt');
