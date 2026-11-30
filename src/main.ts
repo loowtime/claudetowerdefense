@@ -115,10 +115,13 @@ function renderMapPhotos(): Record<string, string> {
   const photos: Record<string, string> = {};
   for (const [id, map] of Object.entries(MAPS)) {
     const view = new GameView(renderer, new Game(map), loader);
+    // Eigene Foto-Kamera statt der Spielkamera (die lässt Platz fürs HUD und passt sich ans Fenster an):
+    // gleicher Blickwinkel wie im Spiel, Abstand so, dass die Karte das 5:3-Bild füllt.
+    const size = Math.max(map.cols, map.rows);
     view.camera.aspect = 5 / 3; // wie .map-preview in menu.css
     view.camera.updateProjectionMatrix();
-    // Spielkamera lässt Platz für das HUD; fürs Foto näher an die Kartenmitte, damit die Map das Bild füllt
-    view.camera.position.lerp(new THREE.Vector3(map.cols / 2, 0, map.rows / 2), 0.38);
+    view.camera.position.set(map.cols / 2, size * 0.68, map.rows / 2 + size * 0.5);
+    view.camera.lookAt(map.cols / 2, 0, map.rows / 2);
     photos[id] = snapshot(renderer, view.scene, view.camera, 600, 360);
     view.dispose();
   }
