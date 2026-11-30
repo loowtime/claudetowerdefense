@@ -1,6 +1,7 @@
 // RAM-Gegner in 3D: ein Voxel-Kopf (Karikatur, gleicher Voxel-Stil wie Clawd) über einem hängenden weißen
 // Geister-T-Shirt mit schwarzem OpenAI-Knoten. Der Kopf neigt sich ständig nach links und rechts, das Shirt schwingt nach.
 // Hinter ihm hängen 1–3 RAM-Riegel an Kabeln und folgen ihm auf dem Pfad.
+// Stärkere Gegner (STRONG: rack, stargate) tragen ein rotes Shirt und schwarze RAM-Riegel.
 // Treffer: der hinterste Riegel zerbricht in Splitter. Ohne RAM fliegt nur der Geist; platzt der, gibt es Konfetti.
 //
 // Gesicht anpassen: FACE ist die Vorderansicht, ein Zeichen = ein Voxel (Legende bei COLORS).
@@ -10,7 +11,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Enemy } from './engine';
 
 /** RAM-Riegel pro Gegnertyp. Nur diese Typen zeichnet AltmanView, alle anderen weiter view.ts. */
-export const RAM_STICKS: Record<string, number> = { ram64: 3, ram16: 2, ram8: 1, altman: 0 };
+export const RAM_STICKS: Record<string, number> = { ram64: 3, ram16: 2, ram8: 1, altman: 0, rack: 3, stargate: 3 };
+/** Stärkere Stufen: rotes Shirt, schwarzer RAM. Größe kommt über scale aus content.ts. */
+const STRONG = new Set(['rack', 'stargate']);
 
 // Breite freie Stirn, kurzer Seitenschwung, tiefe kleine Augen, lange Nase und ein einseitiges Lächeln.
 // prettier-ignore
@@ -77,6 +80,8 @@ const COLORS: Record<string, number> = {
   L: 0xa96f5e, // Schmaler geschlossener Mund
   T: 0xf2f0ea, // T-Shirt (weiß)
   c: 0xd6d1c7, // Kragen
+  R: 0xc8322d, // T-Shirt der stärkeren Gegner (rot)
+  r: 0x9e2420, // roter Kragen
   w: 0x1a1a1a, // Aufdruck (schwarz)
 };
 
@@ -129,7 +134,7 @@ function buildHead(): Voxels {
 }
 
 /** Geister-Shirt: Schultern, hängende Ärmel, ausgefranster Saum, Aufdruck vorn. */
-function buildShirt(): Voxels {
+function buildShirt(body: 'T' | 'R', collarCh: 'c' | 'r'): Voxels {
   const rows: string[] = [];
   for (let y = 0; y < SHIRT_H; y++) {
     let row = '';
@@ -141,7 +146,7 @@ function buildShirt(): Voxels {
       const inSleeve = sleeve && y < 7 + (x % 2) * 2;
       const inTorso = torso && y < SHIRT_H - 4 + hem;
       const collar = y <= 1 && x >= 11 && x < SHIRT_W - 11;
-      row += shoulder && (inSleeve || inTorso) ? (collar ? 'c' : 'T') : '.';
+      row += shoulder && (inSleeve || inTorso) ? (collar ? collarCh : body) : '.';
     }
     rows.push(row);
   }
@@ -152,7 +157,7 @@ function buildShirt(): Voxels {
     const row = rows[y + 2]; // Unter dem Kragen, über den Saumzacken
     rows[y + 2] = row.slice(0, x0 + x) + 'w' + row.slice(x0 + x + 1);
   }));
-  return extrude(rows, SHIRT_DEPTH, (ch) => (ch === 'c' ? COLORS.c : COLORS.T));
+  return extrude(rows, SHIRT_DEPTH, (ch) => (ch === collarCh ? COLORS[collarCh] : COLORS[body]));
 }
 
 /** Nur sichtbare Voxel-Flächen. Ursprung: unten mittig. */
@@ -197,11 +202,11 @@ function colorBox(w: number, h: number, d: number, x: number, y: number, z: numb
 }
 
 /** RAM-Riegel (DIMM): Platine, je 4 Chips vorn und hinten, Aufkleber, goldene Kontakte mit Kerbe. Länge entlang X. */
-function dimm(): THREE.BufferGeometry {
+function dimm(board = 0x1e6a3a, chip = 0x161616): THREE.BufferGeometry {
   const L = 0.6, H = 0.17, T = 0.018;
-  const parts = [colorBox(L, H, T, 0, 0, 0, 0x1e6a3a)];
+  const parts = [colorBox(L, H, T, 0, 0, 0, board)];
   for (const side of [1, -1]) {
-    for (let i = 0; i < 4; i++) parts.push(colorBox(0.11, 0.085, 0.014, -0.21 + i * 0.14, 0.01, side * (T / 2 + 0.006), 0x161616));
+    for (let i = 0; i < 4; i++) parts.push(colorBox(0.11, 0.085, 0.014, -0.21 + i * 0.14, 0.01, side * (T / 2 + 0.006), chip));
   }
   parts.push(colorBox(0.2, 0.035, 0.016, 0, 0.065, T / 2 + 0.007, 0xf4f1ea)); // Aufkleber
   for (let i = 0; i < 20; i++) {
@@ -236,12 +241,15 @@ function pointAt(path: Enemy['path'], d: number, out: THREE.Vector3) {
 
 const RAM_BITS = [0x1e6a3a, 0x2f8a4e, 0x161616, 0xe2b04f];
 const GHOST_BITS = [0xeab894, 0x3b2a20, 0xf2f0ea, 0x1a1a1a, 0x1e6a3a, 0xe2b04f];
+const STRONG_BITS = [0xc8322d, 0x9e2420, 0x141414, 0x3a3a3a, 0xe2b04f, 0xeab894];
 const SHIRT_HEIGHT = SHIRT_H * SHIRT_V;
 
 export class AltmanView {
   private readonly head: THREE.InstancedMesh;
   private readonly shirt: THREE.InstancedMesh;
+  private readonly redShirt: THREE.InstancedMesh;
   private readonly ram: THREE.InstancedMesh;
+  private readonly blackRam: THREE.InstancedMesh;
   private readonly cables: THREE.InstancedMesh;
   private readonly bits: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
@@ -264,8 +272,11 @@ export class AltmanView {
   constructor(private readonly scene: THREE.Scene) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.head = instanced(mesh(buildHead(), { w: FACE[0].length, h: FACE.length, depth: HEAD_DEPTH, size: HEAD_V }), mat, MAX);
-    this.shirt = instanced(mesh(buildShirt(), { w: SHIRT_W, h: SHIRT_H, depth: SHIRT_DEPTH, size: SHIRT_V }), mat, MAX);
+    const shirtGrid = { w: SHIRT_W, h: SHIRT_H, depth: SHIRT_DEPTH, size: SHIRT_V };
+    this.shirt = instanced(mesh(buildShirt('T', 'c'), shirtGrid), mat, MAX);
+    this.redShirt = instanced(mesh(buildShirt('R', 'r'), shirtGrid), mat, MAX);
     this.ram = instanced(dimm(), mat, MAX * 3);
+    this.blackRam = instanced(dimm(0x141414, 0x2e2e2e), mat, MAX * 3);
     this.cables = instanced(
       new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0),
       new THREE.MeshLambertMaterial({ color: 0x222222 }),
@@ -277,18 +288,20 @@ export class AltmanView {
       this.bits.setMatrixAt(i, this.hidden);
       this.bits.setColorAt(i, this.color.set(0xffffff));
     }
-    this.meshes = [this.head, this.shirt, this.ram, this.cables, this.bits];
+    this.meshes = [this.head, this.shirt, this.redShirt, this.ram, this.blackRam, this.cables, this.bits];
     scene.add(...this.meshes);
   }
 
   /** Zeichnet alle RAM-Gegner. time in Sekunden, dt für Partikel (0 = Pause). */
   sync(enemies: readonly Enemy[], time: number, camera: THREE.Camera, dt: number) {
-    this.head.count = this.shirt.count = this.ram.count = this.cables.count = 0;
+    this.head.count = this.shirt.count = this.redShirt.count = this.ram.count = this.blackRam.count = this.cables.count = 0;
     for (const e of enemies) {
       const sticks = RAM_STICKS[e.type];
       if (sticks === undefined || this.head.count >= MAX) continue;
       const i = this.head.count++;
-      this.shirt.count++;
+      const strong = STRONG.has(e.type);
+      const shirt = strong ? this.redShirt : this.shirt;
+      const ram = strong ? this.blackRam : this.ram;
       const s = (e.scale ?? 1) * MODEL_SCALE;
 
       // Geist: schwebt, schaut zur Kamera (nur um Y gedreht), Shirt schwingt leicht
@@ -297,7 +310,7 @@ export class AltmanView {
       this.v.set(e.x, HOVER + Math.sin(time * 3 + e.id) * 0.05, e.y);
       this.quat.setFromEuler(this.euler.set(0, yaw, sway));
       this.base.compose(this.v, this.quat, this.scl.setScalar(s));
-      this.shirt.setMatrixAt(i, this.base);
+      shirt.setMatrixAt(shirt.count++, this.base);
 
       // Kopf neigt sich ständig nach links und rechts, Drehpunkt am Hals
       const tilt = Math.sin(time * 3.2 + e.id * 1.3) * 0.38 - sway;
@@ -312,7 +325,7 @@ export class AltmanView {
         const heading = Math.atan2(this.b.x - this.v.x, this.b.z - this.v.z) - Math.PI / 2;
         this.v.y = (RAM_HEIGHT + Math.sin(time * 3 + e.id + k * 0.9) * 0.08) * (e.scale ?? 1);
         this.quat.setFromEuler(this.euler.set(0, heading, Math.sin(time * 2.5 + k + e.id) * 0.25));
-        this.ram.setMatrixAt(this.ram.count++, this.out.compose(this.v, this.quat, this.scl.setScalar(0.95 * (e.scale ?? 1))));
+        ram.setMatrixAt(ram.count++, this.out.compose(this.v, this.quat, this.scl.setScalar(0.95 * (e.scale ?? 1))));
         this.cable(this.a, this.v);
         this.a.copy(this.v);
       }
@@ -335,7 +348,10 @@ export class AltmanView {
     const sticks = RAM_STICKS[e.type];
     if (sticks === undefined) return;
     const s = e.scale ?? 1;
-    if (sticks > 0) {
+    if (STRONG.has(e.type)) {
+      // Starker Gegner platzt ganz (rotes Shirt, schwarzer RAM), heraus kommen die schwächeren Stufen
+      this.burst(e.x, HOVER + SHIRT_HEIGHT * MODEL_SCALE * s, e.y, 64, STRONG_BITS, 3.6);
+    } else if (sticks > 0) {
       pointAt(e.path, e.d - sticks * RAM_GAP * s, this.v); // der hinterste Riegel zerbricht
       this.burst(this.v.x, RAM_HEIGHT * s, this.v.z, 18, RAM_BITS, 2.2);
     } else {
