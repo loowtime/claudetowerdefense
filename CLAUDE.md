@@ -34,6 +34,7 @@ src/shared/content.ts    Tower, Gegner, Maps – liest auch das Menü (Kartenwah
 Welche Modelle es gibt und wie sie exportiert werden, regelt `docs/asset-plan.md`. Diese Datei regelt die **Stimmung der Szene**, damit Menü-Vorschau und Spiel gleich aussehen. Gilt für `src/game/view.ts` (Platzhalter) und für Licht, Boden und Weg rund um die echten Modelle:
 
 - **Low-Poly, flat-shaded.** `MeshStandardMaterial` mit `flatShading: true`, wenige Segmente (Zylinder 7 Seiten, Icosaeder Detail 0). Keine Texturen nötig, Farbe kommt aus dem Material.
+  - **Ausnahme Opus-Bombe und Explosionen** (`public/assets/fx/bomb.glb`, `src/game/fx.ts`): bewusst rund und weich schattiert, weil sie eckig zu klotzig wirkten. Alles andere bleibt flat-shaded.
 - **Abendstimmung.** Hintergrund und Nebel `#241B17`, Hemisphere-Licht `#FFD9B8`/`#2A1F1A`, warmes Sonnenlicht `#FFB98A` von links oben.
 - **Palette:**
   | Rolle | Farbe |

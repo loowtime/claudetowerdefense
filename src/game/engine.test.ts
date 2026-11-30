@@ -33,6 +33,23 @@ describe('Engine', () => {
     expect(game.placeTower('haiku', 5, 1)).not.toBeNull(); // nur diagonal neben dem Pfad (Ecke)
   });
 
+  test('Schnelle Türme verschwenden keine Geschosse an Gegner, die schon erledigt sind', async () => {
+    for (const type of ['sonnet', 'fable']) {
+      const game = new Game(MAPS.demo, { waveProvider: () => ({ enemies: [{ type: 'ram8', count: 20 }] }) });
+      game.credits = 1000;
+      game.placeTower(type, 3, 3);
+      let fired = 0, kills = 0;
+      game.events.on('towerFired', () => fired++);
+      game.events.on('enemyKilled', () => kills++);
+      await game.startWave();
+      run(game, 40);
+      expect(game.enemies.length).toBe(0);
+      // Alle Gegner haben 1 Leben, die Türme 1 Schaden: jeder Schuss muss etwas platzen lassen
+      // (vorher verpufften bei Fable über 70 %, weil weiter auf schon getroffene Gegner geschossen wurde).
+      expect(fired).toBe(kills);
+    }
+  });
+
   test('Darts fliegen erst zum Ziel, dann gibt es Schaden', async () => {
     const game = new Game(MAPS.demo, { waveProvider: bugs(1) });
     game.placeTower('haiku', 3, 3);
