@@ -229,7 +229,9 @@ export class Game {
     this.waveNumber = n;
     let at = this.time, i = 0;
     for (const group of wave.enemies) {
-      for (let k = 0; k < group.count; k++, i++, at += SPAWN_INTERVAL) {
+      // Abstand in Sekunden: mindestens SPAWN_INTERVAL, bei langen Gegnern (spacing in Tiles) entsprechend mehr
+      const gap = Math.max(SPAWN_INTERVAL, (group.spacing ?? 0) / group.speed);
+      for (let k = 0; k < group.count; k++, i++, at += gap) {
         this.spawnQueue.push({ at, group, path: this.paths[i % this.paths.length] });
       }
     }

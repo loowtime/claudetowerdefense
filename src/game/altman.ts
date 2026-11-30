@@ -88,7 +88,7 @@ const SHIRT_H = 24;
 const SHIRT_DEPTH = 9;
 const MODEL_SCALE = 0.72; // Gesamtgröße im Spiel (1 Tile = 1)
 const HOVER = 0.1; // Saum über dem Boden
-const RAM_GAP = 0.6; // Abstand der Riegel auf dem Pfad
+const RAM_GAP = 0.75; // Abstand der Riegel auf dem Pfad (passt zu spacing in content.ts)
 const RAM_HEIGHT = 0.5;
 const MAX = 512;
 const MAX_PARTICLES = 800;
@@ -312,7 +312,7 @@ export class AltmanView {
         const heading = Math.atan2(this.b.x - this.v.x, this.b.z - this.v.z) - Math.PI / 2;
         this.v.y = (RAM_HEIGHT + Math.sin(time * 3 + e.id + k * 0.9) * 0.08) * (e.scale ?? 1);
         this.quat.setFromEuler(this.euler.set(0, heading, Math.sin(time * 2.5 + k + e.id) * 0.25));
-        this.ram.setMatrixAt(this.ram.count++, this.out.compose(this.v, this.quat, this.scl.setScalar(1.3 * (e.scale ?? 1))));
+        this.ram.setMatrixAt(this.ram.count++, this.out.compose(this.v, this.quat, this.scl.setScalar(0.95 * (e.scale ?? 1))));
         this.cable(this.a, this.v);
         this.a.copy(this.v);
       }
