@@ -9,7 +9,7 @@ export const TOWER_TYPES: Record<string, TowerDef> = {
   opus: { name: 'Opus', damage: 2, range: 2.5, fireRate: 0.8, effect: 'splash', cost: 160, model: 'assets/towers/clawd.glb' },
   fable: { name: 'Fable', damage: 1, range: 5, fireRate: 12, effect: 'none', cost: 400, model: 'assets/towers/clawd.glb' },
   // Schießt nicht, verdient API-Credits pro überstandener Welle; amortisiert sich nach 4 Wellen.
-  datacenter: { name: 'Rechenzentrum', damage: 0, range: 0.5, fireRate: 0.1, effect: 'none', cost: 120, income: 30, size: [2, 1] },
+  datacenter: { name: 'Data Center', damage: 0, range: 0.5, fireRate: 0.1, effect: 'none', cost: 120, income: 30, size: [2, 1] },
 };
 
 // Altman-Ballons mit RAM: platzt einer, fällt die nächstkleinere Stufe heraus.

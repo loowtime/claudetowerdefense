@@ -17,7 +17,7 @@ const server = `<svg class="ico line" viewBox="0 0 24 24" aria-hidden="true"><re
 /** Farbe pro Turm (Modellfarben aus CLAUDE.md); unbekannte Map-Türme bekommen Papierweiß. */
 const towerColor = (id: string) =>
   ['haiku', 'sonnet', 'opus', 'fable', 'datacenter'].includes(id) ? `var(--t-${id})` : 'var(--paper)';
-const SHORT: Record<string, string> = { datacenter: 'Rechenz.' };
+const SHORT: Record<string, string> = { datacenter: 'Data Ctr.' };
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const TAUNT_MS = 7000;
@@ -99,19 +99,19 @@ export class Hud {
       )
       .join('');
     this.root.innerHTML = `
-      <div class="hud-tl" aria-label="Spielstand">
-        <span class="hud-big hud-lives" title="Leben">${heart}<span data-el="lives"></span></span>
+      <div class="hud-tl" aria-label="Score">
+        <span class="hud-big hud-lives" title="Lives">${heart}<span data-el="lives"></span></span>
         <span class="hud-big hud-credits" title="API-Credits">${sparkle}<span data-el="credits"></span></span>
       </div>
       <div class="hud-tr">
-        <span class="hud-label" data-el="waveLabel">Welle</span>
+        <span class="hud-label" data-el="waveLabel">Wave</span>
         <span class="hud-big"><span data-el="wave"></span><span class="hud-of" data-el="waves"></span></span>
         <span class="hud-left" data-el="left"></span>
       </div>
       <div class="hud-taunt" data-el="taunt" hidden><span class="hud-avatar">${sparkle}</span><span data-el="tauntText"></span></div>
       <div class="hud-bar">
-        <nav class="hud-dock" aria-label="Türme">${cards}</nav>
-        <button class="hud-speed" data-action="speed" data-el="speed" title="Tempo umschalten (F)" aria-pressed="false">${fastForward}<span data-el="speedText"></span></button>
+        <nav class="hud-dock" aria-label="Towers">${cards}</nav>
+        <button class="hud-speed" data-action="speed" data-el="speed" title="Toggle speed (F)" aria-pressed="false">${fastForward}<span data-el="speedText"></span></button>
         <button class="hud-go" data-action="wave" data-el="go">${sparkle}<span data-el="goText"></span></button>
       </div>`;
     const q = (n: string) => this.root.querySelector<HTMLElement>(`[data-el="${n}"]`)!;
@@ -136,23 +136,23 @@ export class Hud {
     e.credits.textContent = String(s.credits);
     const build = s.phase === 'build';
     // Vor einer Welle die kommende zeigen (sonst stünde am Anfang „Welle 0“)
-    e.waveLabel.textContent = build ? 'Nächste Welle' : 'Welle';
+    e.waveLabel.textContent = build ? 'Next wave' : 'Wave';
     e.wave.textContent = String(build ? s.wave + 1 : s.wave);
     e.waves.textContent = s.waves ? ` / ${s.waves}` : '';
-    e.left.textContent = s.phase === 'wave' ? `${s.enemiesLeft} Ballons übrig` : '';
+    e.left.textContent = s.phase === 'wave' ? `${s.enemiesLeft} balloons left` : '';
     e.cards.forEach((card, i) => {
       const t = s.towers[i];
       const sel = t.id === s.selected;
       card.classList.toggle('is-selected', sel);
       card.setAttribute('aria-pressed', String(sel));
       card.classList.toggle('is-poor', t.cost > s.credits);
-      card.title = `${t.name}: ${t.cost} Credits${t.cost > s.credits ? ' (zu wenig Credits)' : ''}`;
+      card.title = `${t.name}: ${t.cost} Credits${t.cost > s.credits ? ' (not enough credits)' : ''}`;
     });
     e.go.disabled = !build;
     e.go.classList.toggle('is-busy', !build);
     e.goText.textContent = build
-      ? `Welle ${s.wave + 1}`
-      : s.phase === 'loading' ? 'Claude plant …' : s.phase === 'wave' ? 'Welle läuft' : 'Vorbei';
+      ? `Wave ${s.wave + 1}`
+      : s.phase === 'loading' ? 'Claude is planning …' : s.phase === 'wave' ? 'Wave running' : 'Game over';
     if (s.phase === 'over' || s.phase === 'won') e.taunt.hidden = true;
   }
 

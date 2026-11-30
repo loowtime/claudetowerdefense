@@ -130,7 +130,7 @@ export class Menu {
     this.root.querySelector('.load-ram')?.setAttribute('aria-valuenow', String(pct));
     this.root.querySelectorAll('.load-ram i').forEach((chip, i) => chip.classList.toggle('on', i < lit));
     const text = this.root.querySelector('.load-text');
-    if (text) text.textContent = total ? `Lade 3D-Modelle · ${done} von ${total}` : 'Starte …';
+    if (text) text.textContent = total ? `Loading 3D models · ${done} of ${total}` : 'Starting …';
   }
 
   /** Fotos der echten 3D-Karten; ersetzen in der Kartenwahl die Weg-Skizzen. */

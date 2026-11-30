@@ -13,7 +13,7 @@ const sparkle = (cls = 'spark') =>
 
 const lock = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none"/></svg>`;
 
-const back = `<button class="back" data-action="nav:main"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none"/></svg>Hauptmenü</button>`;
+const back = `<button class="back" data-action="nav:main"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none"/></svg>Main menu</button>`;
 
 const panel = (title: string, body: string, aside = '') => `
   <section class="panel" aria-labelledby="panel-title">
@@ -29,19 +29,19 @@ export function mainScreen(): string {
   const item = (action: string, label: string) =>
     `<li><button class="item" data-action="${action}">${label}</button></li>`;
   const locked = (label: string) =>
-    `<li><button class="item locked" data-action="locked" aria-disabled="true">${label}${lock}<span class="badge">Bald</span></button></li>`;
+    `<li><button class="item locked" data-action="locked" aria-disabled="true">${label}${lock}<span class="badge">Soon</span></button></li>`;
   return `
   <div class="main">
     <h1 class="title"><span class="t1">Claude</span><span class="t2">Tower Defense</span></h1>
-    <p class="lede">Stell Haiku, Sonnet, Opus und Fable auf und lass jeden RAM-Ballon platzen, bevor er durchkommt.</p>
-    <nav aria-label="Hauptmenü">
-      <button class="play" data-action="nav:karten">${sparkle()}Spielen</button>
+    <p class="lede">Deploy Haiku, Sonnet, Opus and Fable and pop every RAM balloon before it gets through.</p>
+    <nav aria-label="Main menu">
+      <button class="play" data-action="nav:karten">${sparkle()}Play</button>
       <ul class="items">
-        ${item('nav:shop', 'Model-Shop')}
-        ${item('nav:erfolge', 'Erfolge')}
-        ${item('nav:einstellungen', 'Einstellungen')}
+        ${item('nav:shop', 'Model Shop')}
+        ${item('nav:erfolge', 'Achievements')}
+        ${item('nav:einstellungen', 'Settings')}
         ${locked('Multiplayer')}
-        ${locked('Agent-Labor')}
+        ${locked('Agent Lab')}
       </ul>
     </nav>
     <p class="version">Version 0.1</p>
@@ -62,9 +62,9 @@ export function mapScreen(mapId: string, photos: Record<string, string> = {}): s
   const maps = Object.entries(MAPS)
     .map(([id, m]) => {
       const facts = [
-        `${m.cols} × ${m.rows} Felder`,
-        m.paths.length === 1 ? '1 Weg' : `${m.paths.length} Wege`,
-        `${m.lives ?? 20} Leben`,
+        `${m.cols} × ${m.rows} tiles`,
+        m.paths.length === 1 ? '1 path' : `${m.paths.length} paths`,
+        `${m.lives ?? 20} lives`,
       ].join(', ');
       return `
     <button class="map${id === mapId ? ' is-selected' : ''}" data-action="map:${esc(id)}" aria-pressed="${id === mapId}">
@@ -75,9 +75,9 @@ export function mapScreen(mapId: string, photos: Record<string, string> = {}): s
     })
     .join('');
   return panel(
-    'Karte wählen',
+    'Choose a map',
     `<div class="maps">${maps}</div>
-     <div class="panel-foot"><button class="play" data-action="start">${sparkle()}Spiel starten</button></div>`,
+     <div class="panel-foot"><button class="play" data-action="start">${sparkle()}Start game</button></div>`,
   );
 }
 
@@ -88,7 +88,7 @@ export function shopScreen(tokens: number, owned: Set<string>): string {
         .map((s) => {
           const has = owned.has(s.id);
           const poor = !has && s.price > tokens;
-          const label = has ? 'Gekauft' : poor ? 'Zu wenig Credits' : `Kaufen für ${s.price.toLocaleString('de-DE')}`;
+          const label = has ? 'Owned' : poor ? 'Not enough credits' : `Buy for ${s.price.toLocaleString('en-US')}`;
           return `
           <div class="skin${has ? ' is-owned' : ''}" style="--a:${s.colors[0]};--b:${s.colors[1]}">
             <div class="skin-preview">${sparkle()}</div>
@@ -101,9 +101,9 @@ export function shopScreen(tokens: number, owned: Set<string>): string {
     })
     .join('');
   return panel(
-    'Model-Shop',
+    'Model Shop',
     `<div class="shop">${groups}</div>`,
-    `<p class="tokens" aria-live="polite">${sparkle()}<span>${tokens.toLocaleString('de-DE')} Credits</span></p>`,
+    `<p class="tokens" aria-live="polite">${sparkle()}<span>${tokens.toLocaleString('en-US')} credits</span></p>`,
   );
 }
 
@@ -120,9 +120,9 @@ export function achievementScreen(): string {
     </li>`;
   }).join('');
   return panel(
-    'Erfolge',
+    'Achievements',
     `<ul class="achs">${cards}</ul>`,
-    `<p class="count">${done} von ${ACHIEVEMENTS.length} freigeschaltet</p>`,
+    `<p class="count">${done} of ${ACHIEVEMENTS.length} unlocked</p>`,
   );
 }
 
@@ -136,32 +136,32 @@ export function settingsScreen(): string {
       <input type="checkbox" role="switch" class="switch" id="${id}" ${on ? 'checked' : ''} />
     </label>`;
   return panel(
-    'Einstellungen',
+    'Settings',
     `<div class="settings">
-      ${range('music', 'Musik', 70)}
-      ${range('sfx', 'Effekte', 85)}
-      <div class="row"><span id="quality-label">Grafikqualität</span>
+      ${range('music', 'Music', 70)}
+      ${range('sfx', 'Sound effects', 85)}
+      <div class="row"><span id="quality-label">Graphics quality</span>
         <div class="seg" role="radiogroup" aria-labelledby="quality-label">
-          ${['Niedrig', 'Mittel', 'Hoch']
+          ${['Low', 'Medium', 'High']
             .map((q, i) => `<label><input type="radio" name="quality" ${i === 2 ? 'checked' : ''}/><span>${q}</span></label>`)
             .join('')}
         </div>
       </div>
-      ${toggle('shadows', 'Schatten', true)}
-      ${toggle('fps', 'FPS anzeigen', false)}
-      <label class="row" for="lang"><span>Sprache</span>
-        <select id="lang"><option>Deutsch</option><option>English</option></select>
+      ${toggle('shadows', 'Shadows', true)}
+      ${toggle('fps', 'Show FPS', false)}
+      <label class="row" for="lang"><span>Language</span>
+        <select id="lang"><option>English</option><option>Deutsch</option></select>
       </label>
     </div>`,
   );
 }
 
 const TIPS = [
-  'Rechenzentren schießen nicht, zahlen aber nach jeder Welle 30 Credits.',
-  'Platzt ein Server-Rack, kommen zwei 64-GB-Ballons heraus.',
-  'Fable feuert am schnellsten, kostet aber 400 Credits.',
-  'Opus macht Flächenschaden, ideal gegen dichte Wellen.',
-  'Mit der Leertaste startest du die nächste Welle.',
+  'Data centers don’t shoot, but pay 30 credits after every wave.',
+  'Pop a server rack and two 64 GB balloons come out.',
+  'Fable fires fastest, but costs 400 credits.',
+  'Opus deals splash damage, ideal against dense waves.',
+  'Press Space to start the next wave, F to toggle 2× speed.',
 ];
 
 export const RAM_CHIPS = 8;
@@ -176,19 +176,19 @@ export function loadingScreen(done: number, total: number, tip: number): string 
   <div class="loading">
     <div class="load-logo" aria-hidden="true"><div class="load-logo-spin">${layers}</div></div>
     <h1 class="title"><span class="t1">Claude</span><span class="t2">Tower Defense</span></h1>
-    <div class="load-ram" role="progressbar" aria-label="Modelle laden" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">${chips}</div>
-    <p class="load-text">${total ? `Lade 3D-Modelle · ${done} von ${total}` : 'Starte …'}</p>
-    <p class="load-tip"><b>Tipp</b> ${TIPS[tip % TIPS.length]}</p>
+    <div class="load-ram" role="progressbar" aria-label="Loading models" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">${chips}</div>
+    <p class="load-text">${total ? `Loading 3D models · ${done} of ${total}` : 'Starting …'}</p>
+    <p class="load-tip"><b>Tip</b> ${TIPS[tip % TIPS.length]}</p>
   </div>`;
 }
 
 export function pauseScreen(): string {
   return `
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <h2 id="dialog-title">Pausiert</h2>
-    <button class="play" data-action="resume">${sparkle()}Fortsetzen</button>
-    <button class="item" data-action="restart">Neu starten</button>
-    <button class="item" data-action="quit">Zum Hauptmenü</button>
+    <h2 id="dialog-title">Paused</h2>
+    <button class="play" data-action="resume">${sparkle()}Resume</button>
+    <button class="item" data-action="restart">Restart</button>
+    <button class="item" data-action="quit">Main menu</button>
   </div>`;
 }
 
@@ -196,9 +196,9 @@ export function endScreen(won: boolean, wave: number): string {
   return `
   <div class="dialog ${won ? 'is-won' : 'is-lost'}" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     ${sparkle('end-spark')}
-    <h2 id="dialog-title">${won ? 'Alle Wellen abgewehrt' : 'Das Kontextfenster ist übergelaufen'}</h2>
-    <p class="wave">${won ? `Gewonnen nach Welle ${wave}` : `Bis Welle ${wave} durchgehalten`}</p>
-    <button class="play" data-action="restart">${sparkle()}Nochmal spielen</button>
-    <button class="item" data-action="quit">Zum Hauptmenü</button>
+    <h2 id="dialog-title">${won ? 'All waves defended' : 'Context window overflowed'}</h2>
+    <p class="wave">${won ? `Won after wave ${wave}` : `Held out until wave ${wave}`}</p>
+    <button class="play" data-action="restart">${sparkle()}Play again</button>
+    <button class="item" data-action="quit">Main menu</button>
   </div>`;
 }
