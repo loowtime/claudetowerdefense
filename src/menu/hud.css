@@ -158,3 +158,96 @@
   .hud-go { bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 132px); font-size: 18px; padding: 10px 18px; }
   .hud-taunt { top: 84px; max-width: calc(100% - 32px); font-size: 15px; }
 }
+
+/* ---------- 3D-Look ----------
+ * Alles wirkt wie Ton-Kacheln im Abendlicht der Szene: Licht von links oben (warm),
+ * eine feste dunkle Unterkante als Tiefe, dazu ein weicher Schatten. Gedrückt = Kante wird flacher.
+ */
+#hud {
+  --edge: #140f0d; /* Unterkante der Kacheln */
+  --tile-top: #3a2d27;
+  --tile-bottom: #241b17;
+  --rim: inset 0 1px 0 rgb(255 217 184 / 0.14), inset 0 -1px 0 rgb(0 0 0 / 0.35);
+}
+
+/* Leben, Credits und Welle als Plaketten */
+.hud-tl .hud-big, .hud-tr {
+  padding: 10px 18px 12px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, var(--tile-top), var(--tile-bottom));
+  box-shadow: var(--rim), 0 6px 0 var(--edge), 0 16px 28px rgb(0 0 0 / 0.45);
+  text-shadow: none;
+}
+.hud-tr { padding: 10px 20px 12px; gap: 4px; }
+/* Ziffern mit Tiefe: gestapelte Schatten in dunkleren Tönen der eigenen Farbe */
+.hud-big { text-shadow: 0 1px 0 #cfc4b6, 0 2px 0 #a99d90, 0 3px 0 #85796d, 0 6px 10px rgb(0 0 0 / 0.5); }
+.hud-credits { text-shadow: 0 1px 0 #c8963a, 0 2px 0 #a97a2a, 0 3px 0 #7e5a1c, 0 6px 10px rgb(0 0 0 / 0.5); }
+.hud-big .ico, .hud-big .spark { filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.45)); }
+.hud-lives .ico { animation: hud-beat 1.6s ease-in-out infinite; }
+
+/* Turm-Dock als leicht gekipptes Tablett, Karten als Tasten */
+.hud-dock {
+  gap: 10px;
+  padding: 12px 12px 16px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgb(58 45 39 / 0.92), rgb(30 23 20 / 0.92));
+  border: 1px solid rgb(255 217 184 / 0.1);
+  box-shadow: var(--rim), 0 8px 0 var(--edge), 0 24px 40px rgb(0 0 0 / 0.5);
+  transform: translateX(-50%) perspective(1000px) rotateX(10deg);
+  transform-origin: 50% 100%;
+}
+.hud-card {
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 18%, var(--tile-top)), var(--tile-bottom));
+  border: 1.5px solid rgb(255 217 184 / 0.06);
+  box-shadow: var(--rim), 0 6px 0 color-mix(in srgb, var(--c) 30%, var(--edge)), 0 12px 18px rgb(0 0 0 / 0.4);
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.hud-card:hover { background: linear-gradient(170deg, color-mix(in srgb, var(--c) 26%, var(--tile-top)), var(--tile-bottom)); transform: translateY(-3px); }
+.hud-card.is-selected {
+  border-color: var(--c);
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c) 34%, var(--tile-top)), var(--tile-bottom));
+  transform: translateY(-6px);
+  box-shadow: var(--rim), 0 6px 0 color-mix(in srgb, var(--c) 45%, var(--edge)), 0 0 26px color-mix(in srgb, var(--c) 40%, transparent), 0 16px 24px rgb(0 0 0 / 0.45);
+}
+.hud-card:active { transform: translateY(3px); box-shadow: var(--rim), 0 2px 0 color-mix(in srgb, var(--c) 30%, var(--edge)), 0 4px 8px rgb(0 0 0 / 0.4); }
+.hud-card.is-poor { opacity: 0.5; filter: saturate(0.4); }
+/* Icon als glänzender Edelstein in Modellfarbe */
+.hud-icon {
+  background:
+    radial-gradient(circle at 30% 25%, rgb(255 255 255 / 0.28), transparent 45%),
+    linear-gradient(160deg, color-mix(in srgb, var(--c) 45%, #2a201c), color-mix(in srgb, var(--c) 18%, #1a1311));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -3px 0 rgb(0 0 0 / 0.3), 0 3px 0 rgb(0 0 0 / 0.35);
+}
+.hud-icon .spark, .hud-icon .ico { filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.4)); }
+.hud-key { background: var(--tile-bottom); box-shadow: 0 2px 0 var(--edge); }
+
+/* Welle-Button: Ton-Taste wie „Spielen“ im Menü */
+.hud-go {
+  background: linear-gradient(180deg, #e58a6b, var(--clay));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 7px 0 var(--clay-deep), 0 18px 30px rgb(0 0 0 / 0.45);
+  transition: transform 0.12s, box-shadow 0.12s, background-color 0.15s;
+}
+.hud-go .spark { color: var(--ink); transition: transform 0.4s; }
+.hud-go:hover:not(:disabled) { background: linear-gradient(180deg, #f09a7c, #e07f5f); transform: translateY(-2px); }
+.hud-go:hover:not(:disabled) .spark { transform: rotate(90deg); }
+.hud-go:active:not(:disabled) { transform: translateY(5px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 2px 0 var(--clay-deep), 0 6px 12px rgb(0 0 0 / 0.4); }
+.hud-go.is-busy {
+  background: linear-gradient(160deg, var(--tile-top), var(--tile-bottom));
+  border: 1px solid rgb(255 217 184 / 0.08);
+  box-shadow: var(--rim), 0 3px 0 var(--edge);
+  transform: translateY(4px);
+}
+
+/* Claude-Kommentar als Papierkarte mit Kante */
+.hud-taunt { box-shadow: 0 5px 0 #c9bfb2, 0 16px 30px rgb(0 0 0 / 0.35); }
+
+@keyframes hud-beat { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.18); } 90% { transform: scale(0.96); } }
+
+@media (max-width: 860px) {
+  .hud-dock { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-lives .ico { animation: none; }
+  .hud-card, .hud-go { transition: none; }
+}
