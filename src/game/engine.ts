@@ -63,6 +63,7 @@ export function sanitizeTower(raw: unknown): TowerDef {
     cost: clamp(d.cost, 0, 10000, 100),
     income: clamp(d.income, 0, 500, 0),
     model: assetPath(d.model),
+    ...(Array.isArray(d.size) ? { size: [Math.round(clamp(d.size[0], 1, 3, 1)), Math.round(clamp(d.size[1], 1, 3, 1))] as [number, number] } : {}),
   };
 }
 
@@ -173,15 +174,27 @@ export class Game {
     return (this.towerTypes[id] = sanitizeTower(def));
   }
 
+  /** Turm, der Tile (c, r) belegt – auch mehrteilige wie das 2×1-Rechenzentrum. */
   towerAt(c: number, r: number) {
-    return this.towers.find((t) => t.c === c && t.r === r);
+    return this.towers.find((t) => {
+      const [w, h] = t.def.size ?? [1, 1];
+      return c >= t.c && c < t.c + w && r >= t.r && r < t.r + h;
+    });
   }
 
   // Nie auf dem Pfad. Schießende Türme nur direkt daneben (auch diagonal); Gebäude ohne Schaden (Rechenzentrum) überall.
+  // Mehrteilige Türme (size) brauchen alle Tiles ihrer Grundfläche frei; (c, r) = linke obere Tile.
   canBuild(c: number, r: number, def?: TowerDef) {
+    const [w, h] = def?.size ?? [1, 1];
+    for (let dr = 0; dr < h; dr++) {
+      for (let dc = 0; dc < w; dc++) if (!this.tileFree(c + dc, r + dr)) return false;
+    }
+    return def?.damage === 0 || this.nextToPath(c, r);
+  }
+
+  private tileFree(c: number, r: number) {
     return c >= 0 && r >= 0 && c < this.cols && r < this.rows &&
-      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r) &&
-      (def?.damage === 0 || this.nextToPath(c, r));
+      !this.blocked.has(key(c, r)) && !this.pathTiles.has(key(c, r)) && !this.towerAt(c, r);
   }
 
   nextToPath(c: number, r: number) {
@@ -196,7 +209,8 @@ export class Game {
     if (!def || this.phase === 'over' || this.phase === 'won' || !this.canBuild(c, r, def) || this.credits < def.cost) return null;
     this.credits -= def.cost;
     this.creditsSpent += def.cost;
-    const tower = { id: this.nextId++, type: typeId, def, c, r, x: c + 0.5, y: r + 0.5, cooldown: 0 };
+    const [w, h] = def.size ?? [1, 1];
+    const tower = { id: this.nextId++, type: typeId, def, c, r, x: c + w / 2, y: r + h / 2, cooldown: 0 };
     this.towers.push(tower);
     this.events.emit('towerPlaced', tower);
     return tower;

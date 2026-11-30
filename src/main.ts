@@ -1,7 +1,7 @@
 // Einstieg: ein WebGLRenderer und ein Render-Loop für das ganze Spiel; verbindet Menü und Spiel über den Event-Bus.
 import * as THREE from 'three';
 import { Game } from './game/engine';
-import { createPlayerDataCenter } from './game/map/props/playerDataCenter';
+import { dataCenter } from './game/map/props/desert/dataCenter';
 import { GameSession } from './game/session';
 import { createLoader, GameView } from './game/view';
 import { atLeast, preloadModels } from './menu/assets';
@@ -136,14 +136,15 @@ const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
 // Geladene Modelle verteilen: Turmbilder in die HUD-Leiste
 function useModels(models: Awaited<ReturnType<typeof preloadModels>>) {
   // Jeder Turm mit dem Modell, das view.ts beim Platzieren nutzt: GLB aus content.ts, beim Rechenzentrum ohne GLB
-  // das eigene Modell aus src/game/map/props/playerDataCenter.ts. Türme ohne Modell behalten ihr Icon.
+  // dieselbe 2×1-Serverhalle wie auf der Karte (src/game/map/props/desert/dataCenter.ts). Türme ohne Modell behalten ihr Icon.
   const towers = Object.entries(TOWER_TYPES).flatMap(([id, t]) => {
     const gltf = t.model ? models.get(t.model) : undefined;
     if (gltf) return [{ id, scene: gltf.scene }];
     if (id === 'datacenter' && !t.model) {
-      const dc = createPlayerDataCenter().object;
-      dc.scale.setScalar(1); // startet für die Einbau-Animation winzig (0.001); fürs Foto in voller Größe
-      return [{ id, scene: dc }];
+      const [w, h] = t.size ?? [2, 1];
+      const dc = dataCenter({ type: 'dataCenter', c: 0, r: 0, w, h, rot: 0, center: new THREE.Vector3() });
+      dc.update?.(1.3, 0); // LEDs fürs Foto einschalten
+      return [{ id, scene: dc.object }];
     }
     return [];
   });

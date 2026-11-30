@@ -12,7 +12,8 @@ import { Effects } from './fx';
 import type { Effect } from '../shared/types';
 import type { Enemy, Game, Tower } from './engine';
 import { createMapScene, type MapScene } from './map/mapScene';
-import { createPlayerDataCenter } from './map/props/playerDataCenter';
+import { Crowd } from './crowd';
+import { dataCenter } from './map/props/desert/dataCenter';
 
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
@@ -115,6 +116,7 @@ export class GameView {
   private readonly hit = new THREE.Vector3();
   private readonly mapScene: MapScene | null = null; // Gelände-Maps (src/game/map/)
   private readonly dataCenterUpdates: ((time: number, dt: number) => void)[] = []; // blinkende Rechenzentren
+  private readonly crowd: Crowd; // Menschen, die vor neuen Rechenzentren flüchten
   private disposed = false;
 
   constructor(renderer: THREE.WebGLRenderer, game: Game, loader: GLTFLoader) {
@@ -209,6 +211,8 @@ export class GameView {
     this.rangeRing.rotation.x = -Math.PI / 2;
     this.hoverTile.visible = this.rangeRing.visible = false;
     this.scene.add(this.hoverTile, this.rangeRing);
+    this.crowd = new Crowd(game.map);
+    this.scene.add(this.crowd.mesh);
 
     // Türme reagieren auf den Spielverlauf; "attack" bei jedem Schuss (Drehen zum Ziel macht syncTowers weich).
     const all = (name: string, opts?: { hold?: boolean }) => { for (const v of this.towerObjects.values()) v.anim?.play(name, opts); };
@@ -255,8 +259,10 @@ export class GameView {
     if (!show) return;
     const ok = this.game.canBuild(tile.c, tile.r, def) && this.game.credits >= def.cost;
     this.hoverTile.material.color.set(ok ? 0x2ecc71 : 0xe74c3c);
-    this.hoverTile.position.set(tile.c + 0.5, 0.03, tile.r + 0.5);
-    this.rangeRing.position.set(tile.c + 0.5, 0.05, tile.r + 0.5);
+    const [w, h] = def.size ?? [1, 1]; // mehrteilige Türme (Rechenzentrum 2×1): ganze Grundfläche markieren
+    this.hoverTile.scale.set(w, 1, h);
+    this.hoverTile.position.set(tile.c + w / 2, 0.03, tile.r + h / 2);
+    this.rangeRing.position.set(tile.c + w / 2, 0.05, tile.r + h / 2);
     this.rangeRing.scale.setScalar(def.range);
   }
 
@@ -301,6 +307,7 @@ export class GameView {
     this.syncTowers(dt);
     this.mapScene?.update(dt);
     for (const update of this.dataCenterUpdates) update(this.clock, dt);
+    this.crowd.update(dt);
     this.syncEnemies();
     this.altman.sync(this.game.enemies, this.clock, this.camera, dt);
     this.syncShots();
@@ -341,11 +348,24 @@ export class GameView {
 
   private addTower(t: Tower): TowerVisual {
     if (t.type === 'datacenter' && !t.def.model) {
-      // Eigenes Rechenzentrum-Modell mit blinkenden LEDs (src/game/map/props/playerDataCenter.ts); dreht sich nicht.
-      const dc = createPlayerDataCenter();
-      dc.object.position.set(t.x, 0, t.y);
+      // Dieselbe 2×1-Serverhalle wie auf der Karte (src/game/map/props/desert/dataCenter.ts); dreht sich nicht.
+      const [w, h] = t.def.size ?? [2, 1];
+      const center = new THREE.Vector3(t.x, 0, t.y);
+      const dc = dataCenter({ type: 'dataCenter', c: t.c, r: t.r, w, h, rot: 0, center });
+      dc.object.position.copy(center);
+      dc.object.scale.setScalar(0.01);
       this.scene.add(dc.object);
-      if (dc.update) this.dataCenterUpdates.push(dc.update);
+      // Kurzes Aufploppen beim Bauen, danach LEDs und Lüfter wie auf der Karte.
+      let grow = 0;
+      this.dataCenterUpdates.push((time, dt) => {
+        if (grow < 1) {
+          grow = Math.min(1, grow + dt / 0.35);
+          const s = 1 + 0.12 * Math.sin(grow * Math.PI) ; // leichter Überschwinger
+          dc.object.scale.set(grow * s, Math.min(1, grow * 1.4) * s, grow * s);
+        }
+        dc.update?.(time, dt);
+      });
+      this.crowd.flee(t.c, t.r, w, h);
       const fixed: TowerVisual = { obj: new THREE.Object3D(), anim: null, facing: 0, restFacing: 0, nextLook: Infinity };
       this.towerObjects.set(t.id, fixed);
       return fixed;
@@ -494,6 +514,7 @@ export class GameView {
   dispose() {
     this.disposed = true;
     this.altman.dispose();
+    this.crowd.dispose();
     for (const off of this.offEvents) off();
     for (const v of this.towerObjects.values()) v.anim?.dispose();
     this.scene.traverse((obj) => {
