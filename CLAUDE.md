@@ -57,7 +57,8 @@ Welche Modelle es gibt und wie sie exportiert werden, regelt `docs/asset-plan.md
 - Pro Frame keine Allokationen (`new Vector3()` usw. außerhalb des Loops anlegen und wiederverwenden).
 - Ohne laufende Partie läuft nur der Menü-Hintergrund; beim Spielstart wird er per `dispose()` freigegeben.
 - Geometrien/Materialien, die nicht mehr gebraucht werden, mit `dispose()` freigeben.
-- Pixel-Ratio maximal 2.
+- Pixel-Ratio maximal 1,5 (Retina fast gleich scharf, deutlich weniger GPU-Last). Kein `backdrop-filter` über dem laufenden Canvas.
+- Modelle nur über `loadModel` aus `view.ts` laden (ein Cache); geteilte Modell-Ressourcen gibt `GameView.dispose()` nicht frei.
 
 ## Git
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Game } from './game/engine';
 import { dataCenter } from './game/map/props/desert/dataCenter';
 import { GameSession } from './game/session';
-import { createLoader, GameView } from './game/view';
+import { createLoader, GameView, loadModel } from './game/view';
 import { atLeast, preloadModels } from './menu/assets';
 import { Hud } from './menu/hud';
 import { renderTowerIcons, snapshot } from './menu/icons';
@@ -12,10 +12,13 @@ import { MAPS, TOWER_TYPES } from './shared/content';
 import { bus } from './shared/events';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); // 1.5 statt 2: auf Retina fast gleich scharf, ~44 % weniger Pixel
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 const loader = createLoader(renderer);
+const load = (url: string) => loadModel(loader, url); // ein Modell-Cache für Ladebildschirm und Spiel
+const ui = document.querySelector<HTMLElement>('#ui')!;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 let session: GameSession | null = null;
 let last = 0;
@@ -93,7 +96,8 @@ function startPreviewLoop() {
       disposePreview();
       preview = createPreview(previewMapId); // von vorn
     }
-    preview?.view.render(dt);
+    // Hinter dem fast deckenden Ladebildschirm nicht rendern, nur weiterrechnen
+    if (ui.dataset.screen !== 'laden') preview?.view.render(dt);
   });
 }
 
@@ -131,7 +135,7 @@ bus.on('game:pause', () => { if (session) session.paused = true; });
 bus.on('game:resume', () => { if (session) session.paused = false; });
 
 const hud = new Hud(document.querySelector<HTMLElement>('#hud')!, bus);
-const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
+const menu = new Menu(ui, bus);
 
 // Geladene Modelle verteilen: Turmbilder in die HUD-Leiste
 function useModels(models: Awaited<ReturnType<typeof preloadModels>>) {
@@ -152,9 +156,11 @@ function useModels(models: Awaited<ReturnType<typeof preloadModels>>) {
 }
 
 // Fotos aller Karten für die Kartenwahl: dieselbe 3D-Ansicht wie beim Spielstart, einmal offscreen gerendert und wieder freigegeben.
-function renderMapPhotos(): Record<string, string> {
+// Eine Karte pro Frame, damit die laufende Vorschau nicht hängt.
+async function renderMapPhotos(): Promise<Record<string, string>> {
   const photos: Record<string, string> = {};
   for (const [id, map] of Object.entries(MAPS)) {
+    await nextFrame();
     const view = new GameView(renderer, new Game(map), loader);
     // Eigene Foto-Kamera statt der Spielkamera (die lässt Platz fürs HUD und passt sich ans Fenster an):
     // gleicher Blickwinkel wie im Spiel, Abstand so, dass die Karte das 5:3-Bild füllt.
@@ -173,14 +179,17 @@ function renderMapPhotos(): Record<string, string> {
 const directMap = new URLSearchParams(location.search).get('map');
 if (directMap) {
   bus.emit('menu:start', { mapId: directMap, difficulty: 'normal' });
-  void preloadModels(() => {}).then(useModels); // nur für die Turmbilder; Spiel lädt seine Modelle selbst
+  void preloadModels(load, () => {}).then(useModels); // nur für die Turmbilder; Spiel lädt seine Modelle selbst
 } else {
-  // Ladebildschirm: Modelle aus content.ts vorladen, dahinter läuft schon die Karten-Vorschau
-  showPreview();
+  // Ladebildschirm zuerst zeigen, die Karten-Vorschau erst einen Frame später aufbauen (sonst bleibt das Bild leer, bis sie steht)
   menu.loading(0, 0);
-  void atLeast(preloadModels((done, total) => menu.loading(done, total)), 1400).then((models) => {
-    useModels(models);
-    menu.ready();
-    setTimeout(() => menu.setMapPhotos(renderMapPhotos()), 0); // erst nach dem ersten Menü-Bild, damit der Start nicht hängt
-  });
+  void nextFrame().then(nextFrame).then(() => showPreview());
+  void atLeast(preloadModels(load, (done, total) => menu.loading(done, total)), 1400)
+    .then((models) => useModels(models))
+    .catch((err) => console.warn('Turmbilder nicht erstellt:', err)) // Bonus, darf den Start nie blockieren
+    .finally(() => {
+      menu.ready();
+      // Kartenfotos erst nach dem ersten Menü-Bild, eine Karte pro Frame
+      void nextFrame().then(nextFrame).then(renderMapPhotos).then((photos) => menu.setMapPhotos(photos));
+    });
 }

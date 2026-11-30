@@ -244,6 +244,22 @@ const GHOST_BITS = [0xeab894, 0x3b2a20, 0xf2f0ea, 0x1a1a1a, 0x1e6a3a, 0xe2b04f];
 const STRONG_BITS = [0xc8322d, 0x9e2420, 0x141414, 0x3a3a3a, 0xe2b04f, 0xeab894];
 const SHIRT_HEIGHT = SHIRT_H * SHIRT_V;
 
+// Voxel-Meshing kostet spürbar Zeit: einmal pro App bauen und von allen Ansichten teilen
+// (Menü-Vorschau, Kartenfotos, Partie). Werden nie freigegeben.
+let cache: Record<'head' | 'shirt' | 'redShirt' | 'ram' | 'blackRam' | 'cable' | 'bit', THREE.BufferGeometry> | null = null;
+function geometries() {
+  const shirtGrid = { w: SHIRT_W, h: SHIRT_H, depth: SHIRT_DEPTH, size: SHIRT_V };
+  return (cache ??= {
+    head: mesh(buildHead(), { w: FACE[0].length, h: FACE.length, depth: HEAD_DEPTH, size: HEAD_V }),
+    shirt: mesh(buildShirt('T', 'c'), shirtGrid),
+    redShirt: mesh(buildShirt('R', 'r'), shirtGrid),
+    ram: dimm(),
+    blackRam: dimm(0x141414, 0x2e2e2e),
+    cable: new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0),
+    bit: new THREE.BoxGeometry(0.06, 0.06, 0.06),
+  });
+}
+
 export class AltmanView {
   private readonly head: THREE.InstancedMesh;
   private readonly shirt: THREE.InstancedMesh;
@@ -270,19 +286,15 @@ export class AltmanView {
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 
   constructor(private readonly scene: THREE.Scene) {
+    const g = geometries();
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.head = instanced(mesh(buildHead(), { w: FACE[0].length, h: FACE.length, depth: HEAD_DEPTH, size: HEAD_V }), mat, MAX);
-    const shirtGrid = { w: SHIRT_W, h: SHIRT_H, depth: SHIRT_DEPTH, size: SHIRT_V };
-    this.shirt = instanced(mesh(buildShirt('T', 'c'), shirtGrid), mat, MAX);
-    this.redShirt = instanced(mesh(buildShirt('R', 'r'), shirtGrid), mat, MAX);
-    this.ram = instanced(dimm(), mat, MAX * 3);
-    this.blackRam = instanced(dimm(0x141414, 0x2e2e2e), mat, MAX * 3);
-    this.cables = instanced(
-      new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0),
-      new THREE.MeshLambertMaterial({ color: 0x222222 }),
-      MAX * 3,
-    );
-    this.bits = instanced(new THREE.BoxGeometry(0.06, 0.06, 0.06), new THREE.MeshBasicMaterial(), MAX_PARTICLES);
+    this.head = instanced(g.head, mat, MAX);
+    this.shirt = instanced(g.shirt, mat, MAX);
+    this.redShirt = instanced(g.redShirt, mat, MAX);
+    this.ram = instanced(g.ram, mat, MAX * 3);
+    this.blackRam = instanced(g.blackRam, mat, MAX * 3);
+    this.cables = instanced(g.cable, new THREE.MeshLambertMaterial({ color: 0x222222 }), MAX * 3);
+    this.bits = instanced(g.bit, new THREE.MeshBasicMaterial(), MAX_PARTICLES);
     this.bits.count = MAX_PARTICLES;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       this.bits.setMatrixAt(i, this.hidden);
@@ -393,8 +405,7 @@ export class AltmanView {
 
   dispose() {
     for (const m of this.meshes) {
-      this.scene.remove(m);
-      m.geometry.dispose();
+      this.scene.remove(m); // Geometrien bleiben im Modul-Cache (geometries())
       (m.material as THREE.Material).dispose();
       m.dispose();
     }
