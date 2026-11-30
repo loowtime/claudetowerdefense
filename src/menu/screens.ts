@@ -32,7 +32,7 @@ export function mainScreen(): string {
     `<li><button class="item locked" data-action="locked" aria-disabled="true">${label}${lock}<span class="badge">Bald</span></button></li>`;
   return `
   <div class="main">
-    <h1 class="title"><span class="t1">Claude${sparkle('title-spark')}</span><span class="t2">Tower Defense</span></h1>
+    <h1 class="title"><span class="t1">Claude</span><span class="t2">Tower Defense</span></h1>
     <p class="lede">Stell Haiku, Sonnet, Opus und Fable auf und lass jeden RAM-Ballon platzen, bevor er durchkommt.</p>
     <nav aria-label="Hauptmenü">
       <button class="play" data-action="nav:karten">${sparkle()}Spielen</button>

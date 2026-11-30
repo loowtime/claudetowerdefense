@@ -76,16 +76,6 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
   color: var(--clay);
   margin-top: 0.12em;
 }
-.title-spark {
-  display: inline-block;
-  width: 0.34em;
-  height: 0.34em;
-  margin-left: 0.06em;
-  vertical-align: 0.42em;
-  fill: var(--clay);
-  animation: spin 16s linear infinite;
-}
-
 .lede {
   margin: 1.4em 0 2.2em;
   font-size: clamp(17px, 1.6vw, 20px);
@@ -396,7 +386,6 @@ select {
 
 @media (max-width: 720px) {
   #ui[data-screen='main'] { background: linear-gradient(180deg, rgb(30 23 20 / 0.9) 0%, rgb(30 23 20 / 0.7) 60%, rgb(30 23 20 / 0.35)); }
-  .title-spark { display: none; }
   .panel { border-right: 0; }
   .row { font-size: 17px; }
 }
