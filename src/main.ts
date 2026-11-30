@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GameSession } from './game/session';
 import { createLoader } from './game/view';
+import { atLeast, preloadModels, TOWER_MODEL_URL } from './menu/assets';
 import { createDiorama } from './menu/background';
 import { Menu } from './menu/menu';
 import { MAPS } from './shared/content';
@@ -21,6 +22,7 @@ const menuCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let diorama: ReturnType<typeof createDiorama> | null = null;
 let orbit = 0.6;
+let towerModel: Parameters<ReturnType<typeof createDiorama>['setTowerModel']>[0] | undefined;
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
@@ -34,7 +36,10 @@ addEventListener('resize', resize);
 resize();
 
 function showMenuBackground() {
-  diorama ??= createDiorama();
+  if (!diorama) {
+    diorama = createDiorama();
+    if (towerModel) diorama.setTowerModel(towerModel);
+  }
   last = performance.now();
   renderer.setAnimationLoop((now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
@@ -81,6 +86,12 @@ const directMap = new URLSearchParams(location.search).get('map');
 if (directMap) {
   bus.emit('menu:start', { mapId: directMap, difficulty: 'normal' });
 } else {
+  // Ladebildschirm: Modelle aus content.ts vorladen, danach Clawd in die Menü-Vorschau setzen
   showMenuBackground();
-  menu.fromHash();
+  menu.loading(0, 0);
+  void atLeast(preloadModels((done, total) => menu.loading(done, total)), 1400).then((models) => {
+    towerModel = models.get(TOWER_MODEL_URL);
+    if (towerModel) diorama?.setTowerModel(towerModel);
+    menu.ready();
+  });
 }
