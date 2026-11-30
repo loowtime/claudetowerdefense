@@ -16,6 +16,7 @@ export interface GameState {
 export type AppEvents = {
   'menu:start': { mapId: string; difficulty: Difficulty };
   'menu:quit': void; // zurück ins Hauptmenü, Spiel wird beendet
+  'menu:preview': { mapId: string }; // Kartenwahl: Hintergrund-Vorschau auf diese Karte wechseln
   'game:pause': void;
   'game:resume': void;
   'game:waveStart': { wave: number; taunt: string };

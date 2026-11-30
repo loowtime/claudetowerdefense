@@ -17,7 +17,7 @@ Three.js, TypeScript, Vite, Vitest. `npm install`, dann `npm run dev`. Vor jedem
 ```
 src/main.ts              Ein Renderer, ein Loop: Menü-Hintergrund ODER laufende Partie
 src/menu/                Menü-Overlay (HTML/CSS über dem Canvas) – Zuständig: Felix
-src/menu/background.ts   3D-Vorschau im Hauptmenü = Stil-Referenz (siehe unten)
+src/main.ts (Vorschau)   Menü-Hintergrund = Live-Vorschau der echten Karte (gleiche Engine/Darstellung wie im Spiel)
 src/game/                Engine, 3D-Ansicht, Partie – Doku: src/game/README.md
 src/shared/events.ts     EINZIGE Schnittstelle Menü ↔ Spiel (EventBus)
 src/shared/content.ts    Tower, Gegner, Maps – liest auch das Menü (Kartenwahl)
@@ -29,7 +29,7 @@ src/shared/content.ts    Tower, Gegner, Maps – liest auch das Menü (Kartenwah
 - Neue Maps: einfach JSON in `src/shared/maps/` ablegen, sie erscheinen automatisch in der Kartenwahl (Vorschau wird aus den Wegpunkten gezeichnet).
 - Events ergänzen ist okay, bestehende nicht umbenennen, ohne Felix zu fragen.
 
-## 3D-Stil (Referenz: `src/menu/background.ts`)
+## 3D-Stil (Referenz: die Karten in `src/game/map/`)
 
 Welche Modelle es gibt und wie sie exportiert werden, regelt `docs/asset-plan.md`. Diese Datei regelt die **Stimmung der Szene**, damit Menü-Vorschau und Spiel gleich aussehen. Gilt für `src/game/view.ts` (Platzhalter) und für Licht, Boden und Weg rund um die echten Modelle:
 

@@ -4,8 +4,7 @@ import { Game } from './game/engine';
 import { createPlayerDataCenter } from './game/map/props/playerDataCenter';
 import { GameSession } from './game/session';
 import { createLoader, GameView } from './game/view';
-import { atLeast, preloadModels, TOWER_MODEL_URL } from './menu/assets';
-import { createDiorama } from './menu/background';
+import { atLeast, preloadModels } from './menu/assets';
 import { Hud } from './menu/hud';
 import { renderTowerIcons, snapshot } from './menu/icons';
 import { Menu } from './menu/menu';
@@ -28,39 +27,80 @@ function frameDt(now: number) {
   return dt;
 }
 
-// Menü-Hintergrund: läuft nur, solange keine Partie läuft
-const menuCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let diorama: ReturnType<typeof createDiorama> | null = null;
-let orbit = 0.6;
-let towerModel: Parameters<ReturnType<typeof createDiorama>['setTowerModel']>[0] | undefined;
+/*
+ * Menü-Hintergrund = Live-Vorschau der echten Karte: gleiche Engine und Darstellung wie im Spiel,
+ * mit ein paar fest gesetzten Türmen und Wellen, die von selbst starten. Läuft nur, solange keine Partie läuft.
+ * In der Kartenwahl wechselt sie per 'menu:preview' auf die ausgewählte Karte.
+ */
+const PREVIEW_TOWERS = ['haiku', 'sonnet', 'opus', 'fable', 'sonnet', 'haiku', 'opus', 'fable', 'haiku', 'sonnet'];
+const PREVIEW_DATACENTERS = 2;
+const PREVIEW_WAVE_PAUSE = 1.5; // Sekunden zwischen den Wellen
+let preview: { game: Game; view: GameView; wait: number } | null = null;
+let previewMapId = MAPS.sanfrancisco ? 'sanfrancisco' : Object.keys(MAPS)[0];
 
-function resize() {
-  renderer.setSize(innerWidth, innerHeight);
-  menuCamera.aspect = innerWidth / innerHeight;
-  // Auf breiten Screens die Szene nach rechts schieben, links steht das Menü
-  if (innerWidth > 900) menuCamera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.16, 0, innerWidth, innerHeight);
-  else menuCamera.clearViewOffset();
-  menuCamera.updateProjectionMatrix();
-}
-addEventListener('resize', resize);
-resize();
-
-function showMenuBackground() {
-  if (!diorama) {
-    diorama = createDiorama();
-    if (towerModel) diorama.setTowerModel(towerModel);
+function createPreview(mapId: string) {
+  const game = new Game(MAPS[mapId]);
+  game.credits = 1_000_000; // Vorschau-Türme kosten nichts
+  // Türme gleichmäßig entlang des Pfads verteilen, Rechenzentren auf freie Felder abseits davon
+  const nearPath: [number, number][] = [];
+  const away: [number, number][] = [];
+  for (let r = 0; r < game.rows; r++) {
+    for (let c = 0; c < game.cols; c++) {
+      if (game.canBuild(c, r, game.towerTypes.haiku)) nearPath.push([c, r]);
+      else if (game.canBuild(c, r, game.towerTypes.datacenter)) away.push([c, r]);
+    }
   }
+  const step = Math.max(1, Math.floor(nearPath.length / PREVIEW_TOWERS.length));
+  PREVIEW_TOWERS.forEach((type, i) => {
+    const spot = nearPath[i * step];
+    if (spot) game.placeTower(type, spot[0], spot[1]);
+  });
+  for (let i = 0; i < PREVIEW_DATACENTERS && away.length; i++) {
+    const [c, r] = away[Math.floor(((i + 0.5) / PREVIEW_DATACENTERS) * away.length)];
+    game.placeTower('datacenter', c, r);
+  }
+  const view = new GameView(renderer, game, loader);
+  void game.startWave();
+  return { game, view, wait: 0 };
+}
+
+function disposePreview() {
+  preview?.view.dispose();
+  preview = null;
+}
+
+function showPreview(mapId = previewMapId) {
+  if (!MAPS[mapId]) return;
+  if (preview && mapId === previewMapId) return startPreviewLoop();
+  previewMapId = mapId;
+  disposePreview();
+  preview = createPreview(mapId);
+  startPreviewLoop();
+}
+
+function startPreviewLoop() {
   last = performance.now();
   renderer.setAnimationLoop((now) => {
     const dt = frameDt(now);
-    if (!reduceMotion.matches) orbit += dt * 0.035;
-    diorama!.update(dt);
-    menuCamera.position.set(Math.cos(orbit) * 30, 15, Math.sin(orbit) * 30);
-    menuCamera.lookAt(0, 0, 0);
-    renderer.render(diorama!.scene, menuCamera);
+    if (!preview) return;
+    const { game } = preview;
+    game.update(dt);
+    if (game.phase === 'build' && (preview.wait += dt) > PREVIEW_WAVE_PAUSE) {
+      preview.wait = 0;
+      void game.startWave();
+    }
+    if (game.phase === 'over' || game.phase === 'won') {
+      disposePreview();
+      preview = createPreview(previewMapId); // von vorn
+    }
+    preview?.view.render(dt);
   });
 }
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  preview?.view.resize();
+});
 
 function stop() {
   renderer.setAnimationLoop(null);
@@ -69,12 +109,14 @@ function stop() {
   renderer.clear();
 }
 
+bus.on('menu:preview', ({ mapId }) => {
+  if (!session) showPreview(mapId);
+});
 bus.on('menu:start', ({ mapId, difficulty }) => {
   const map = MAPS[mapId];
   if (!map) return console.error(`Unbekannte Map "${mapId}". Vorhanden: ${Object.keys(MAPS).join(', ')}`);
   stop();
-  diorama?.dispose(); // Menü-Szene freigeben, solange gespielt wird
-  diorama = null;
+  disposePreview(); // Vorschau freigeben, solange gespielt wird
   session = new GameSession(renderer, loader, map, difficulty);
   last = performance.now();
   renderer.setAnimationLoop((now) => {
@@ -83,7 +125,7 @@ bus.on('menu:start', ({ mapId, difficulty }) => {
 });
 bus.on('menu:quit', () => {
   stop();
-  showMenuBackground();
+  showPreview();
 });
 bus.on('game:pause', () => { if (session) session.paused = true; });
 bus.on('game:resume', () => { if (session) session.paused = false; });
@@ -91,10 +133,8 @@ bus.on('game:resume', () => { if (session) session.paused = false; });
 const hud = new Hud(document.querySelector<HTMLElement>('#hud')!, bus);
 const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
 
-// Geladene Modelle verteilen: Clawd in die Menü-Vorschau, Turmbilder in die HUD-Leiste
+// Geladene Modelle verteilen: Turmbilder in die HUD-Leiste
 function useModels(models: Awaited<ReturnType<typeof preloadModels>>) {
-  towerModel = models.get(TOWER_MODEL_URL);
-  if (towerModel) diorama?.setTowerModel(towerModel);
   // Jeder Turm mit dem Modell, das view.ts beim Platzieren nutzt: GLB aus content.ts, beim Rechenzentrum ohne GLB
   // das eigene Modell aus src/game/map/props/playerDataCenter.ts. Türme ohne Modell behalten ihr Icon.
   const towers = Object.entries(TOWER_TYPES).flatMap(([id, t]) => {
@@ -134,8 +174,8 @@ if (directMap) {
   bus.emit('menu:start', { mapId: directMap, difficulty: 'normal' });
   void preloadModels(() => {}).then(useModels); // nur für die Turmbilder; Spiel lädt seine Modelle selbst
 } else {
-  // Ladebildschirm: Modelle aus content.ts vorladen, danach Clawd in die Menü-Vorschau setzen
-  showMenuBackground();
+  // Ladebildschirm: Modelle aus content.ts vorladen, dahinter läuft schon die Karten-Vorschau
+  showPreview();
   menu.loading(0, 0);
   void atLeast(preloadModels((done, total) => menu.loading(done, total)), 1400).then((models) => {
     useModels(models);
