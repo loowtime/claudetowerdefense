@@ -8,7 +8,18 @@ const NUKE = { name: 'Nuke', damage: 500, range: 8, fireRate: 10, cost: 0 };
 
 describe('Engine', () => {
   test('Maps werden aus src/shared/maps geladen', () => {
-    expect(Object.keys(MAPS).sort()).toEqual(['demo', 'twopaths']);
+    expect(Object.keys(MAPS).sort()).toEqual(['demo', 'sanfrancisco', 'twopaths']);
+  });
+
+  test('Map-Gelände: Wasser und Deko sind nicht bebaubar, der Weg bleibt begehbar', () => {
+    const sf = MAPS.sanfrancisco;
+    const blocked = new Set((sf.blocked ?? []).map((t) => t.join()));
+    expect(blocked.has('0,0')).toBe(true); // Pazifik
+    expect(blocked.has('26,0')).toBe(true); // Solarfeld (Deko)
+    expect(blocked.has('23,9')).toBe(false); // freies Wüsten-Tile für eigene Rechenzentren
+    const game = new Game(sf);
+    expect(game.canBuild(23, 9)).toBe(true);
+    expect(game.pathTiles.has('18,7')).toBe(true); // Bay Bridge über Wasser
   });
 
   test('Bauen: nicht auf dem Pfad, kostet Credits, nicht zu teuer', () => {

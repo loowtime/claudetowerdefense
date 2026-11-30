@@ -8,6 +8,8 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ENEMY_TYPES } from '../shared/content';
 import type { Effect } from '../shared/types';
 import type { Game, Tower } from './engine';
+import { createMapScene, type MapScene } from './map/mapScene';
+import { createPlayerDataCenter } from './map/props/playerDataCenter';
 
 const MAX_ENEMIES_PER_TYPE = 512;
 const MAX_SHOTS = 256;
@@ -70,6 +72,9 @@ export class GameView {
   private readonly ndc = new THREE.Vector2();
   private readonly hit = new THREE.Vector3();
   private readonly unsubscribe: () => void;
+  private readonly mapScene: MapScene | null = null;
+  private readonly dataCenterUpdates: ((time: number, dt: number) => void)[] = [];
+  private time = 0;
   private disposed = false;
 
   constructor(renderer: THREE.WebGLRenderer, game: Game, loader: GLTFLoader) {
@@ -100,6 +105,20 @@ export class GameView {
       }
     }
     this.scene.add(this.ground);
+    // Maps mit "terrain" (z. B. sanfrancisco): Gelände, Weg und Deko aus src/game/map/, Abendstimmung laut CLAUDE.md.
+    if (game.map.terrain) {
+      this.mapScene = createMapScene(game.map, game.pathTiles);
+      this.scene.add(this.mapScene.group);
+      this.ground.visible = false;
+      this.scene.background = new THREE.Color(0x241b17);
+      this.scene.fog = new THREE.Fog(0x241b17, size * 1.6, size * 3.2);
+      this.scene.children.filter((c) => (c as THREE.Light).isLight).forEach((l) => this.scene.remove(l));
+      this.scene.add(new THREE.HemisphereLight(0xffd9b8, 0x2a1f1a, 1.6));
+      const evening = new THREE.DirectionalLight(0xffb98a, 2.4);
+      evening.position.set(-cols * 0.4, 18, -rows * 0.3);
+      evening.target.position.set(cols / 2, 0, rows / 2);
+      this.scene.add(evening, evening.target);
+    }
     if (game.map.model) {
       loadModel(loader, game.map.model).then((gltf) => {
         if (this.disposed) return;
@@ -180,6 +199,9 @@ export class GameView {
   render(dt: number) {
     this.syncTowers();
     for (const t of this.towerObjects.values()) t.mixer?.update(dt);
+    this.mapScene?.update(dt);
+    this.time += dt;
+    for (const update of this.dataCenterUpdates) update(this.time, dt);
     this.syncEnemies();
     this.syncShots();
     this.renderer.render(this.scene, this.camera);
@@ -197,6 +219,15 @@ export class GameView {
   private syncTowers() {
     for (const t of this.game.towers) {
       if (this.towerObjects.has(t.id)) continue;
+      if (t.type === 'datacenter' && !t.def.model) {
+        // Eigenes Rechenzentrum-Modell mit blinkenden LEDs (src/game/map/props/playerDataCenter.ts)
+        const dc = createPlayerDataCenter();
+        dc.object.position.set(t.x, 0, t.y);
+        this.scene.add(dc.object);
+        this.towerObjects.set(t.id, { obj: dc.object });
+        if (dc.update) this.dataCenterUpdates.push(dc.update);
+        continue;
+      }
       const placeholder = new THREE.Mesh(this.towerGeometry, this.towerMaterial(t));
       placeholder.position.set(t.x, 0, t.y);
       this.scene.add(placeholder);
