@@ -56,7 +56,7 @@ export class GameSession {
   frame(dt: number) {
     if (!this.paused) this.game.update(dt);
     this.view.setHover(this.hover, this.selected);
-    this.view.render();
+    this.view.render(this.paused ? 0 : dt);
     const g = this.game;
     const towers = Object.entries(g.towerTypes)
       .map(([id, d], i) => `${i + 1}:${d.name}(${d.cost})${id === this.selected ? '*' : ''}`)
