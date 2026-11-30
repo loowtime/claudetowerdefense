@@ -4,8 +4,6 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ENEMY_TYPES, MAPS, TOWER_TYPES } from '../shared/content';
 
-export const TOWER_MODEL_URL = 'assets/towers/clawd.glb';
-
 /** Alle Modellpfade aus content.ts und den Maps, ohne Doppelte. */
 export function modelUrls(): string[] {
   const urls = [

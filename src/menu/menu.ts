@@ -82,6 +82,7 @@ export class Menu {
         break;
       case 'map':
         this.mapId = arg!;
+        this.bus.emit('menu:preview', { mapId: this.mapId }); // Hintergrund zeigt die gewählte Karte
         this.rerenderKeepFocus(`[data-action="map:${CSS.escape(arg!)}"]`);
         break;
       case 'start':
