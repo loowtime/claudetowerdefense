@@ -5,3 +5,4 @@ dist/
 # bei npm install aus node_modules/three kopiert
 public/draco/
 public/basis/
+.claude-active

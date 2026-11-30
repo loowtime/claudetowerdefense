@@ -7,10 +7,10 @@ Ein Tower-Defense-Spiel im Browser mit Claude-Thema: Die Tower sind Claude-Model
 | Bereich | Entscheidung | Status |
 |---|---|---|
 | 3D-Rendering | [Three.js](https://threejs.org) | ✅ festgelegt |
-| Sprache | TypeScript | 💬 Vorschlag |
-| Build/Dev-Server | Vite | 💬 Vorschlag |
+| Sprache | TypeScript | ✅ aufgesetzt |
+| Build/Dev-Server | Vite | ✅ aufgesetzt |
 | 3D-Assets | glTF/GLB (Draco-komprimiert), Texturen als KTX2/WebP | 💬 Vorschlag |
-| Menü/UI | HTML/CSS-Overlay über dem Three.js-Canvas | 💬 Vorschlag |
+| Menü/UI | HTML/CSS-Overlay über dem Three.js-Canvas | ✅ gebaut |
 
 Vorschläge bitte im Team bestätigen oder ändern und hier den Status anpassen.
 
@@ -18,7 +18,7 @@ Vorschläge bitte im Team bestätigen oder ändern und hier den Status anpassen.
 
 | Bereich | Wer |
 |---|---|
-| Menü (Hauptmenü, Karten-/Schwierigkeitswahl, Tower-Übersicht, Einstellungen, Pause, Sieg/Game Over) | Felix (@Felix-Hempel) |
+| Menü (Hauptmenü, Kartenwahl, Shop, Erfolge, Einstellungen, Pause, Sieg/Game Over) | Felix (@Felix-Hempel) |
 | 3D-Assets | Jan-Lennart (@jan-lennartbaehre-art) |
 | Gameplay / Engine | offen |
 
@@ -33,7 +33,7 @@ src/
 public/assets/   Modelle, Texturen, Sounds
 ```
 
-Menü und Spiel kommunizieren nur über Events in `src/shared/` (z. B. `menu:start { mapId, difficulty }`, `game:pause`, `game:over { won, wave }`). So können beide Teile parallel entstehen, ohne sich gegenseitig zu blockieren.
+Menü und Spiel kommunizieren nur über Events in `src/shared/` (`menu:start`, `game:pause`, `game:over` usw., siehe `src/shared/events.ts`). So können beide Teile parallel entstehen, ohne sich gegenseitig zu blockieren.
 
 ## Performance-Regeln
 
@@ -52,13 +52,13 @@ Menü und Spiel kommunizieren nur über Events in `src/shared/` (z. B. `menu:sta
 
 ## Lokal starten
 
-Folgt, sobald das Projekt-Setup (Vite/TypeScript) steht.
-
 ```bash
 npm install     # kopiert auch die Draco-/KTX2-Decoder nach public/
-npm run dev     # http://localhost:5173  (andere Map: ?map=twopaths)
+npm run dev     # http://localhost:5173 (Menü); direkt ins Spiel: ?map=demo
 npm test        # Engine-Tests (Vitest)
 npm run build   # Typecheck + Produktions-Build nach dist/
 ```
 
 Engine-Doku (Map-Format, Assets, API für Menü und Claude-Anbindung): [`src/game/README.md`](src/game/README.md)
+
+Regeln für Claude-Sessions und der 3D-Stil: [`CLAUDE.md`](CLAUDE.md)

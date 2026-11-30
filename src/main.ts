@@ -2,21 +2,53 @@
 import * as THREE from 'three';
 import { GameSession } from './game/session';
 import { createLoader } from './game/view';
+import { createDiorama } from './menu/background';
+import { Menu } from './menu/menu';
 import { MAPS } from './shared/content';
 import { bus } from './shared/events';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
 document.body.prepend(renderer.domElement);
 const loader = createLoader(renderer);
 
 let session: GameSession | null = null;
 let last = 0;
 
+// Menü-Hintergrund: läuft nur, solange keine Partie läuft
+const menuCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let diorama: ReturnType<typeof createDiorama> | null = null;
+let orbit = 0.6;
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  menuCamera.aspect = innerWidth / innerHeight;
+  // Auf breiten Screens die Szene nach rechts schieben, links steht das Menü
+  if (innerWidth > 900) menuCamera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.16, 0, innerWidth, innerHeight);
+  else menuCamera.clearViewOffset();
+  menuCamera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+function showMenuBackground() {
+  diorama ??= createDiorama();
+  last = performance.now();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    if (!reduceMotion.matches) orbit += dt * 0.035;
+    diorama!.update(dt);
+    menuCamera.position.set(Math.cos(orbit) * 30, 15, Math.sin(orbit) * 30);
+    menuCamera.lookAt(0, 0, 0);
+    renderer.render(diorama!.scene, menuCamera);
+  });
+}
+
 function stop() {
-  renderer.setAnimationLoop(null); // ohne Partie läuft kein Loop
+  renderer.setAnimationLoop(null);
   session?.dispose();
   session = null;
   renderer.clear();
@@ -26,6 +58,8 @@ bus.on('menu:start', ({ mapId, difficulty }) => {
   const map = MAPS[mapId];
   if (!map) return console.error(`Unbekannte Map "${mapId}". Vorhanden: ${Object.keys(MAPS).join(', ')}`);
   stop();
+  diorama?.dispose(); // Menü-Szene freigeben, solange gespielt wird
+  diorama = null;
   session = new GameSession(renderer, loader, map, difficulty);
   last = performance.now();
   renderer.setAnimationLoop((now) => {
@@ -33,9 +67,20 @@ bus.on('menu:start', ({ mapId, difficulty }) => {
     last = now;
   });
 });
-bus.on('menu:quit', stop);
+bus.on('menu:quit', () => {
+  stop();
+  showMenuBackground();
+});
 bus.on('game:pause', () => { if (session) session.paused = true; });
 bus.on('game:resume', () => { if (session) session.paused = false; });
 
-// shortcut: Noch kein Menü, also direkt starten (?map=<id>). Entfernen, sobald das Menü 'menu:start' sendet.
-bus.emit('menu:start', { mapId: new URLSearchParams(location.search).get('map') ?? 'demo', difficulty: 'normal' });
+const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
+
+// Direktstart ohne Menü fürs Testen: ?map=<id>
+const directMap = new URLSearchParams(location.search).get('map');
+if (directMap) {
+  bus.emit('menu:start', { mapId: directMap, difficulty: 'normal' });
+} else {
+  showMenuBackground();
+  menu.fromHash();
+}
