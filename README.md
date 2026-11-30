@@ -53,3 +53,12 @@ Menü und Spiel kommunizieren nur über Events in `src/shared/` (z. B. `menu:sta
 ## Lokal starten
 
 Folgt, sobald das Projekt-Setup (Vite/TypeScript) steht.
+
+```bash
+npm install     # kopiert auch die Draco-/KTX2-Decoder nach public/
+npm run dev     # http://localhost:5173  (andere Map: ?map=twopaths)
+npm test        # Engine-Tests (Vitest)
+npm run build   # Typecheck + Produktions-Build nach dist/
+```
+
+Engine-Doku (Map-Format, Assets, API für Menü und Claude-Anbindung): [`src/game/README.md`](src/game/README.md)
