@@ -17,19 +17,23 @@ const COLORS = { bg: 0x14161c, ground: 0x2f5d3a, path: 0xc9b27c, blocked: 0x4444
 const TOWER_COLORS: Record<string, number> = { haiku: 0x8fb8a3, sonnet: 0xd97757, opus: 0xe2b04f, fable: 0xb8a7ff, datacenter: 0x7f8c8d };
 // Geschosse pro Turm-Typ (docs/asset-plan.md); alle anderen Türme werfen Darts.
 // spin "roll": dreht sich um die Flugachse (Dart), "flat": liegt flach und kreiselt um Y (Shuriken).
-// arc: Höhe des Flugbogens in Tiles.
-type ProjectileKind = { model: string; spin: 'roll' | 'flat'; speed: number; arc: number; fallback: THREE.BufferGeometry };
+// arc: Höhe des Flugbogens in Tiles. from: Abwurfpunkt relativ zum Turm [seitlich (+ = links vom Clawd), Höhe, nach vorn].
+type ProjectileKind = {
+  model: string; spin: 'roll' | 'flat'; speed: number; arc: number; from: [number, number, number]; fallback: THREE.BufferGeometry;
+};
+const HAND: [number, number, number] = [0, 0.42, 0.35]; // vor dem Clawd (vgl. socket_muzzle)
 const PROJECTILES: Record<string, ProjectileKind> = {
-  dart: { model: 'assets/fx/dart.glb', spin: 'roll', speed: 18, arc: 0.25, fallback: new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2) },
-  shuriken: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 25, arc: 0.15, fallback: new THREE.OctahedronGeometry(0.2, 0).scale(1, 0.15, 1) },
-  bomb: { model: 'assets/fx/bomb.glb', spin: 'roll', speed: 6, arc: 0.7, fallback: new THREE.IcosahedronGeometry(0.17, 0) },
+  dart: { model: 'assets/fx/dart.glb', spin: 'roll', speed: 18, arc: 0.25, from: HAND, fallback: new THREE.ConeGeometry(0.05, 0.4, 6).rotateX(Math.PI / 2) },
+  shuriken: { model: 'assets/fx/shuriken.glb', spin: 'flat', speed: 25, arc: 0.15, from: HAND, fallback: new THREE.OctahedronGeometry(0.2, 0).scale(1, 0.15, 1) },
+  // Bombe kommt aus der Mündung des Mörsers auf der rechten Schulter (Maße aus scripts/assets/clawd.ts) und fliegt hoch.
+  bomb: { model: 'assets/fx/bomb.glb', spin: 'roll', speed: 7, arc: 0.9, from: [-0.47, 0.88, 0.05], fallback: new THREE.SphereGeometry(0.17, 16, 12) },
 };
 const PROJECTILE_OF: Record<string, string> = { sonnet: 'shuriken', opus: 'bomb' };
-// Explosionen bei Flächenschaden: kurzer Pop einer flat-shaded Kugel, Radius wie SPLASH_RADIUS in der Engine.
-const MAX_BLASTS = 32;
-const BLAST_TIME = 0.35;
-const BLAST_RADIUS = 1;
-const SHOT_FROM = { forward: 0.35, height: 0.42 }; // Abwurfpunkt vor dem Clawd (vgl. socket_muzzle)
+// Wölkchen: Explosion bei Flächenschaden (Radius wie SPLASH_RADIUS in der Engine) und Rauch an der Mündung beim Abschuss.
+// Runde, weich schattierte Kugeln, damit die Explosion nicht eckig wirkt.
+const MAX_BLASTS = 48;
+const BLAST = { time: 0.35, radius: 1 };
+const SMOKE = { time: 0.4, radius: 0.22, color: 0xd8cfc4 };
 const SHOT_TO_HEIGHT = 0.3; // Höhe der Gegner
 const EFFECT_COLORS: Record<Effect, number> = { none: 0xffffff, slow: 0x7fd4ff, splash: 0xe8873a };
 // Stufen-Farbe; multipliziert sich auch mit der Textur echter Modelle.
@@ -91,7 +95,7 @@ export class GameView {
   private readonly projectiles = new Map<string, THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>>();
   private readonly shotTmp = new THREE.Object3D();
   private readonly blasts: THREE.InstancedMesh;
-  private readonly blastPool = Array.from({ length: MAX_BLASTS }, () => ({ t: 1, x: 0, z: 0, color: 0 }));
+  private readonly blastPool = Array.from({ length: MAX_BLASTS }, () => ({ t: 1, x: 0, y: 0, z: 0, r: 1, time: 1, color: 0 }));
   private readonly hoverTile: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private readonly rangeRing: THREE.Mesh;
   private readonly raycaster = new THREE.Raycaster();
@@ -148,10 +152,10 @@ export class GameView {
       if (def.model) loadModel(loader, def.model).then((gltf) => this.useEnemyModel(type, gltf, def.hide ?? []), () => {});
     }
 
-    // Explosionen: ein InstancedMesh mit festem Pool; jede Explosion lebt BLAST_TIME Sekunden.
+    // Wölkchen (Explosionen, Rauch): ein InstancedMesh mit festem Pool; jedes lebt nur kurz (BLAST.time, SMOKE.time).
     this.blasts = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({ flatShading: true, transparent: true, opacity: 0.7, emissive: 0x7a4a14, depthWrite: false }),
+      new THREE.IcosahedronGeometry(1, 3),
+      new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.7, emissive: 0x3a2a1a, roughness: 1, depthWrite: false }),
       MAX_BLASTS,
     );
     this.blasts.count = 0;
@@ -193,12 +197,20 @@ export class GameView {
     const all = (name: string, opts?: { hold?: boolean }) => { for (const v of this.towerObjects.values()) v.anim?.play(name, opts); };
     this.offEvents.push(
       game.events.on('towerFired', ({ tower }) => {
-        this.towerObjects.get(tower.id)?.anim?.play('attack', { timeScale: Math.max(1, 0.35 * tower.def.fireRate) });
+        const v = this.towerObjects.get(tower.id);
+        // Eigener Clip pro Turm (z. B. attack_opus), sonst der allgemeine, bei hoher Feuerrate schneller.
+        const own = `attack_${tower.type}`;
+        if (v?.anim?.has(own)) v.anim.play(own);
+        else v?.anim?.play('attack', { timeScale: Math.max(1, 0.35 * tower.def.fireRate) });
+        // Mörser: Rauchwölkchen an der Mündung.
+        if (PROJECTILE_OF[tower.type] === 'bomb') {
+          const [side, height, fwd] = PROJECTILES.bomb.from;
+          const f = v?.facing ?? 0;
+          this.blast(tower.x + side * Math.cos(f) + fwd * Math.sin(f), height, tower.y - side * Math.sin(f) + fwd * Math.cos(f), SMOKE.radius, SMOKE.time, SMOKE.color);
+        }
       }),
       game.events.on('shotHit', ({ tower, x, y, effect }) => {
-        if (effect !== 'splash') return;
-        const b = this.blastPool.find((e) => e.t >= 1) ?? this.blastPool[0];
-        Object.assign(b, { t: 0, x, z: y, color: TOWER_COLORS[tower.type] ?? EFFECT_COLORS.splash });
+        if (effect === 'splash') this.blast(x, 0.3, y, BLAST.radius, BLAST.time, TOWER_COLORS[tower.type] ?? EFFECT_COLORS.splash);
       }),
       game.events.on('waveEnd', () => all('cheer')),
       game.events.on('victory', () => all('cheer')),
@@ -392,16 +404,17 @@ export class GameView {
       const left = Math.hypot(s.tx - s.x, s.ty - s.y);
       const total = s.flown + left || 1;
       const p = s.flown / total;
-      // Abwurfpunkt liegt vor dem Turm in Blickrichtung; der Versatz schrumpft bis zum Ziel auf 0.
-      const facing = this.towerObjects.get(s.from.id)?.facing ?? 0;
-      const off = SHOT_FROM.forward * (1 - p);
-      o.position.set(s.x + Math.sin(facing) * off, 0, s.y + Math.cos(facing) * off);
-      o.position.y = SHOT_FROM.height + (SHOT_TO_HEIGHT - SHOT_FROM.height) * p + kind.arc * Math.sin(Math.PI * p);
+      // Abwurfpunkt (relativ zum Turm, gedreht mit seiner Blickrichtung); der Versatz schrumpft bis zum Ziel auf 0.
+      const f = this.towerObjects.get(s.from.id)?.facing ?? 0;
+      const [side, height, fwd] = kind.from;
+      const k = 1 - p;
+      o.position.set(s.x + (side * Math.cos(f) + fwd * Math.sin(f)) * k, 0, s.y + (-side * Math.sin(f) + fwd * Math.cos(f)) * k);
+      o.position.y = height + (SHOT_TO_HEIGHT - height) * p + kind.arc * Math.sin(Math.PI * p);
       const spin = this.clock * kind.speed + i;
       if (kind.spin === 'flat') {
         o.rotation.set(0, spin, 0);
       } else {
-        const slope = ((SHOT_TO_HEIGHT - SHOT_FROM.height) + kind.arc * Math.PI * Math.cos(Math.PI * p)) / total;
+        const slope = ((SHOT_TO_HEIGHT - height) + kind.arc * Math.PI * Math.cos(Math.PI * p)) / total;
         o.rotation.set(-Math.atan(slope), Math.atan2(s.tx - s.x, s.ty - s.y), spin);
       }
       o.updateMatrix();
@@ -414,16 +427,21 @@ export class GameView {
     }
   }
 
-  // Explosion: wächst schnell auf BLAST_RADIUS und fällt dann wieder zusammen.
+  private blast(x: number, y: number, z: number, r: number, time: number, color: number) {
+    const b = this.blastPool.find((e) => e.t >= 1) ?? this.blastPool[0];
+    Object.assign(b, { t: 0, x, y, z, r, time, color });
+  }
+
+  // Wölkchen: wächst schnell auf seinen Radius, steigt leicht auf und fällt dann wieder zusammen.
   private syncBlasts(dt: number) {
     let n = 0;
     for (const b of this.blastPool) {
       if (b.t >= 1) continue;
-      b.t = Math.min(1, b.t + dt / BLAST_TIME);
+      b.t = Math.min(1, b.t + dt / b.time);
       const grow = b.t < 0.4 ? b.t / 0.4 : 1 - (b.t - 0.4) / 0.6;
-      this.tmp.position.set(b.x, 0.3, b.z);
-      this.tmp.rotation.set(0, b.t * 2, 0);
-      this.tmp.scale.setScalar(BLAST_RADIUS * (0.2 + 0.8 * grow) * (b.t < 1 ? 1 : 0));
+      this.tmp.position.set(b.x, b.y + b.t * b.r * 0.3, b.z);
+      this.tmp.rotation.set(0, 0, 0);
+      this.tmp.scale.setScalar(b.r * (0.2 + 0.8 * grow) * (b.t < 1 ? 1 : 0));
       this.tmp.updateMatrix();
       this.blasts.setMatrixAt(n, this.tmp.matrix);
       this.blasts.setColorAt(n++, this.color.set(b.color));

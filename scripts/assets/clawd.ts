@@ -225,7 +225,23 @@ const sad = new THREE.AnimationClip('sad', 1.5, [
   ...eyes(S, [[1, 1, 1], [1, 0.4, 1], [1, 0.45, 1]], [[0, 0], [0, -0.6], [0, -0.5]]),
 ]);
 
-const CLIPS = [idle, alert, attack, look, place, cheer, sad];
+// attack_opus (0.8 s, einmalig): Abschuss aus dem Mörser. Das Spiel nimmt attack_<turm-id>, wenn es den Clip gibt.
+// Sofort Rückstoß (Rohr kippt hoch und rutscht zurück, Clawd lehnt sich nach hinten und kneift die Augen zu),
+// danach Nachladen (Rohr senkt sich, Clawd federt nach vorn) und zurück in die Ruhe.
+const CANNON = [-5.9 * U, 3 * U, -3.6 * U];
+const K = [0, 0.06, 0.2, 0.45, 0.65, 0.8];
+const attackOpus = new THREE.AnimationClip('attack_opus', 0.8, [
+  rot('cannon', K, [[35, 0, 0], [18, 0, 0], [28, 0, 0], [44, 0, 0], [38, 0, 0], [35, 0, 0]]),
+  vec('cannon', 'position', K, [CANNON, [CANNON[0], CANNON[1] - 0.04, CANNON[2] - 0.05], [CANNON[0], CANNON[1] - 0.015, CANNON[2] - 0.02], CANNON, CANNON, CANNON]),
+  rot('body', K, [[0, 0, 0], [-12, 0, 0], [-5, 0, 0], [4, 0, 0], [0, 0, 0], [0, 0, 0]]),
+  vec('body', 'position', K, [[0, BODY_Y, 0], [0, BODY_Y, -0.06], [0, BODY_Y, -0.025], [0, BODY_Y, 0.01], [0, BODY_Y, 0], [0, BODY_Y, 0]]),
+  vec('body', 'scale', K, [[1, 1, 1], [1.08, 0.88, 1.08], [0.96, 1.06, 0.96], [1.03, 0.95, 1.03], [1, 1, 1], [1, 1, 1]]),
+  rot('arm_R', K, [[0, 0, -40], [0, 0, -65], [0, 0, -50], [0, 0, -55], [0, 0, -40], [0, 0, 0]]),
+  rot('arm_L', K, [[0, 0, 0], [0, -30, 20], [0, -15, 10], [0, 0, 0], [0, 0, 0], [0, 0, 0]]),
+  ...eyes(K, [[1, 1, 1], [1, 0.3, 1], [1, 0.6, 1], [1, 1.15, 1], [1, 1, 1], [1, 1, 1]]),
+]);
+
+const CLIPS = [idle, alert, attack, attackOpus, look, place, cheer, sad];
 
 // ---------- Export ----------
 // GLTFExporter nutzt FileReader aus dem Browser; in Node reicht dieser kleine Ersatz.
