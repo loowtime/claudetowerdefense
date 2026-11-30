@@ -267,3 +267,27 @@
   .hud-card { width: auto; flex: 1; min-width: 0; }
   .hud-bar .hud-go { padding: 0 14px; font-size: 16px; }
 }
+
+/* Echte Turm-Modelle in den Karten (gerendert aus dem GLB, das im Spiel platziert wird).
+ * Bild liegt absolut, damit alle Karten gleich hoch bleiben. Scharf halten: kein Weichzeichner-Schatten, kein Ausgrauen. */
+.hud-key { z-index: 1; }
+.hud-icon.has-model { position: relative; background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--c) 30%, transparent), transparent 70%); box-shadow: none; }
+.hud-icon.has-model img {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 130%;
+  height: 130%;
+  object-fit: contain;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.35)); /* harter Schatten, keine Unschärfe */
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+.hud-card:hover .hud-icon.has-model img { transform: translateX(-50%) translateY(-2px) scale(1.04); }
+.hud-card.is-selected .hud-icon.has-model img { transform: translateX(-50%) translateY(-3px) scale(1.06); }
+/* Zu teuer: Modell bleibt scharf und farbig, nur leicht abgedunkelt; Name und Preis werden blass */
+.hud-card.is-poor { opacity: 1; }
+.hud-card.is-poor .hud-icon.has-model img { filter: brightness(0.6) drop-shadow(0 3px 0 rgb(0 0 0 / 0.35)); }
+.hud-card.is-poor .hud-icon:not(.has-model), .hud-card.is-poor .hud-name, .hud-card.is-poor .hud-cost { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) { .hud-icon.has-model img { transition: none; } }

@@ -496,3 +496,78 @@ select {
   .skin-preview .spark { animation: none; }
   .map:hover, .skin:hover { transform: none; }
 }
+
+/* ---------- Ladebildschirm (3D) ----------
+ * Mittig: drehendes 3D-Sternchen aus gestapelten Schichten, Titel, Fortschritt als RAM-Riegel
+ * (Platine #2F7A46, Kontakte #E2B04F aus CLAUDE.md), dessen Chips nacheinander aufleuchten.
+ */
+#ui[data-screen='laden'] {
+  place-items: center;
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgb(30 23 20 / 0.5), rgb(20 15 13 / 0.96));
+}
+.loading { display: grid; justify-items: center; text-align: center; padding: 24px; max-width: 560px; }
+.loading .title { justify-items: center; }
+
+.load-logo { position: relative; width: 112px; height: 112px; margin-bottom: 26px; perspective: 700px; }
+.load-logo::after { /* Schatten auf dem Boden */
+  content: '';
+  position: absolute;
+  left: 15%; right: 15%; bottom: -22px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.55), transparent);
+}
+.load-logo-spin { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: load-spin 5s linear infinite; }
+.load-logo-spin span {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc(var(--z) * -3px));
+  /* vorne Claude-Orange, nach hinten dunkler: wirkt wie ein massives Sternchen */
+  color: color-mix(in srgb, var(--clay) calc(100% - var(--z) * 11%), #2a120a);
+}
+.load-logo-spin .spark { width: 100%; height: 100%; }
+
+.load-ram {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  width: min(420px, 82vw);
+  margin-top: 34px;
+  padding: 12px 14px 24px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #37894f, #2f7a46);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 5px 0 #1c4a2b, 0 16px 28px rgb(0 0 0 / 0.45);
+}
+.load-ram::after { /* goldene Kontaktleiste */
+  content: '';
+  position: absolute;
+  left: 12px; right: 12px; bottom: 6px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, #e2b04f 0 5px, transparent 5px 8px);
+}
+.load-ram i {
+  flex: 1;
+  height: 28px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2a2522, #191513);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 2px 0 rgb(0 0 0 / 0.45);
+  transition: background-color 0.3s, box-shadow 0.3s;
+}
+.load-ram i.on {
+  background: linear-gradient(180deg, #e58a6b, var(--clay));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 2px 0 var(--clay-deep), 0 0 16px rgb(217 119 87 / 0.55);
+}
+.load-text { margin-top: 18px; }
+.load-tip { max-width: 44ch; }
+.load-tip b { color: var(--clay); font-weight: 700; margin-right: 6px; }
+
+@keyframes load-spin {
+  from { transform: rotateX(-14deg) rotateY(0deg); }
+  to { transform: rotateX(-14deg) rotateY(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-logo-spin { animation: none; transform: rotateX(-14deg) rotateY(-28deg); }
+}
+
+/* Kartenfotos (echte 3D-Ansicht der Map, gerendert in src/main.ts) statt Weg-Skizze */
+.map-photo { display: block; object-fit: cover; background: #241b17; }
