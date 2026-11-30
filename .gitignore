@@ -1,0 +1,7 @@
+.remember/
+node_modules/
+dist/
+.DS_Store
+# bei npm install aus node_modules/three kopiert
+public/draco/
+public/basis/
