@@ -57,7 +57,7 @@ interface TowerVisual {
   nextLook: number;
 }
 // Freiraum am Bildrand in NDC (0..1): seitlich, oben (HUD-Ecken), unten (Turm-Dock)
-const CAMERA_MARGIN = { x: 0.03, top: 0.12, bottom: 0.2 };
+const CAMERA_MARGIN = { x: 0, top: 0.02, bottom: 0.05 }; // Karte füllt fast den ganzen Bildschirm
 const TURN_SPEED = 12; // je größer, desto schneller dreht sich ein Turm zum Ziel
 
 // Ein Loader für das ganze Spiel; Decoder liegen lokal in public/ (kopiert bei npm install).
