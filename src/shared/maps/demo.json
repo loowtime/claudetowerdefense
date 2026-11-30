@@ -2,7 +2,7 @@
   "name": "Demo",
   "cols": 16,
   "rows": 10,
-  "startMoney": 150,
+  "startCredits": 150,
   "lives": 20,
   "paths": [
     [[-1, 2], [4, 2], [4, 7], [11, 7], [11, 3], [16, 3]]

@@ -17,12 +17,12 @@ Jede JSON-Datei in `src/shared/maps/` ist automatisch eine Map; die ID ist der D
 
 ```jsonc
 {
-  "name": "Demo", "cols": 16, "rows": 10, "startMoney": 150, "lives": 20,
+  "name": "Demo", "cols": 16, "rows": 10, "startCredits": 150, "lives": 20,
   "paths": [[[-1, 2], [4, 2], [4, 7], [16, 7]]],   // Pflicht: 1+ Pfade, Wegpunkte [Spalte, Zeile]
   "blocked": [[5, 5]],                              // optional: nicht bebaubar
   "model": "assets/maps/demo.glb",                  // optional: ersetzt die Platzhalter-Kacheln
   "towers": { "mythos": { "name": "Mythos", "damage": 60, "range": 6, "fireRate": 0.4, "effect": "none", "cost": 120 } },
-  "waves": [{ "enemies": [{ "type": "bug", "count": 8 }], "taunt": "…" }]   // optional; ohne = endlose Ersatzwellen
+  "waves": [{ "enemies": [{ "type": "ram8", "count": 8 }], "taunt": "…" }]  // optional; ohne = endlose Ersatzwellen
 }
 ```
 
@@ -32,17 +32,20 @@ Welche Felder zum Pfad gehören, wird aus den Wegpunkten berechnet. Bei mehreren
 
 Ohne Modelle wird mit Platzhaltern gespielt: Zylinder für Türme, Kugeln für Gegner, Kacheln für die Karte. Für echte Modelle ein `"model"` mit einem Pfad unter `public/assets/` setzen (z. B. `"assets/towers/opus.glb"`):
 
-- Türme: in `src/shared/content.ts` (`TOWER_TYPES`) oder in der Map
-- Gegner: in `ENEMY_TYPES`. Gegner werden per Instancing gezeichnet, deshalb wird nur das **erste Mesh** des GLB verwendet, ohne dessen Transform. Also bitte ein Mesh pro Gegner, Ursprung am Boden, Größe ca. 0.6.
-- Turm-Modelle: Ursprung unten in der Mitte, ca. 1 × 1 Tile Grundfläche
+Es gelten die Vorgaben aus `docs/asset-plan.md` (Y-up, 1 Einheit = 1 Kachel, Pivot unten mittig, Blick nach +Z). Die Engine nutzt davon:
+
+- **Türme** (`model` in `TOWER_TYPES` oder in der Map): Alle Türme dürfen dasselbe GLB nutzen (`assets/towers/clawd.glb`). Sichtbar ist nur das Kind-Objekt `acc_<turm-id>` (z. B. `acc_sonnet`); alle anderen `acc_*` werden ausgeblendet. Die Clips `idle` (Schleife) und `attack` (bei jedem Schuss) werden automatisch abgespielt. Der Turm dreht sich zum Ziel. Türme mit Rig werden per `SkeletonUtils.clone()` kopiert.
+- **Gegner** (`model` in `ENEMY_TYPES`): Alle Stufen dürfen dasselbe GLB nutzen. Über `hide` werden Teile ausgeblendet; bei `ram8` z. B. `ram_2` bis `ram_4`. Jedes Mesh im Modell wird per Instancing gezeichnet, Modelle aus mehreren Teilen gehen also. Ohne Rig. Die Stufenfarbe wird mit dem Material multipliziert.
+- **Karte** (`model` in der Map): wird so eingesetzt, wie es exportiert wurde.
 
 GLB mit Draco-Kompression und KTX2-Texturen wird unterstützt; die Decoder liegen lokal (funktioniert auch ohne Internet).
 Nur Pfade, die mit `assets/` beginnen, werden geladen, also keine fremden URLs.
 
 ## Inhalte
 
-- Türme (`TOWER_TYPES`): `haiku` (schnell, billig), `sonnet` (verlangsamt), `opus` (Flächenschaden). Felder: `name, damage, range, fireRate, effect: "none"|"slow"|"splash", cost, model?`
-- Gegner (`ENEMY_TYPES`): `bug`, `hallucination`, `injection`; pro Welle überschreibbar: `count`, `hp`, `speed`
+- **Währung: API-Credits** (`game.credits`, Start mit `startCredits` aus der Map). Verdient werden sie vor allem über **Rechenzentren**: Die bauen sich wie ein Turm, schießen nicht und zahlen am Ende jeder überstandenen Welle ihr `income` aus (`waveEnd` liefert `{ number, income }`). Platzende Ballons geben zusätzlich ein paar Credits (`reward`).
+- Türme (`TOWER_TYPES`): `haiku` (Einstieg), `sonnet` (schnell), `opus` (Flächenschaden), `fable` (Endgame, Dauerfeuer, große Reichweite), `datacenter` (Rechenzentrum, Credits). Felder: `name, damage, range, fireRate, effect: "none"|"slow"|"splash", cost, income?, model?`. Mit `damage: 0` schießt ein Turm nicht.
+- Gegner (`ENEMY_TYPES`): `ram8` → `ram16` → `ram64` → `rack` → `stargate`. Beim Platzen fallen die `children` heraus (z. B. Rack → 2× 64 GB). `damage` = Leben beim Durchkommen, inklusive aller Kinder. Pro Welle überschreibbar: `count`, `hp`, `speed`
 - Schwierigkeit: `easy` / `normal` / `hard` skaliert die Gegner-Leben (×0.7 / ×1 / ×1.4)
 
 Alles von außen (Map, Claude) läuft durch `sanitizeTower` / `sanitizeWave` und wird begrenzt.
