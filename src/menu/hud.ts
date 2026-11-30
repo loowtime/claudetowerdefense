@@ -24,6 +24,8 @@ const TAUNT_MS = 7000;
 
 export class Hud {
   private towersKey = '';
+  private icons: Record<string, string> = {}; // gerenderte 3D-Bilder pro Turm-ID (src/menu/icons.ts)
+  private last: GameState | null = null;
   private tauntTimer = 0;
   private el!: {
     waveLabel: HTMLElement; lives: HTMLElement; credits: HTMLElement; wave: HTMLElement; waves: HTMLElement; left: HTMLElement;
@@ -47,8 +49,16 @@ export class Hud {
     bus.on('menu:quit', () => this.hide());
   }
 
+  /** Bilder der echten Turm-Modelle; ersetzen ab dem nächsten Spielstand die Sternchen-Icons. */
+  setIcons(icons: Record<string, string>) {
+    this.icons = icons;
+    this.towersKey = ''; // erzwingt Neubau der Karten
+    if (this.last && !this.root.hidden) this.update(this.last); // game:state kommt nur bei Änderungen
+  }
+
   private hide() {
     this.root.hidden = true;
+    this.last = null;
     this.towersKey = '';
     clearTimeout(this.tauntTimer);
   }
@@ -59,7 +69,9 @@ export class Hud {
         (t, i) => `
       <button class="hud-card" data-tower="${esc(t.id)}" style="--c:${towerColor(t.id)}" aria-pressed="false">
         ${i < 9 ? `<span class="hud-key">${i + 1}</span>` : ''}
-        <span class="hud-icon">${t.id === 'datacenter' ? server : sparkle}</span>
+        <span class="hud-icon${this.icons[t.id] ? ' has-model' : ''}">${
+          this.icons[t.id] ? `<img src="${this.icons[t.id]}" alt="">` : t.id === 'datacenter' ? server : sparkle
+        }</span>
         <span class="hud-name">${esc(SHORT[t.id] ?? t.name)}</span>
         <span class="hud-cost">${sparkle}${t.cost}</span>
       </button>`,
@@ -76,8 +88,10 @@ export class Hud {
         <span class="hud-left" data-el="left"></span>
       </div>
       <div class="hud-taunt" data-el="taunt" hidden><span class="hud-avatar">${sparkle}</span><span data-el="tauntText"></span></div>
-      <nav class="hud-dock" aria-label="Türme">${cards}</nav>
-      <button class="hud-go" data-action="wave" data-el="go">${sparkle}<span data-el="goText"></span></button>`;
+      <div class="hud-bar">
+        <nav class="hud-dock" aria-label="Türme">${cards}</nav>
+        <button class="hud-go" data-action="wave" data-el="go">${sparkle}<span data-el="goText"></span></button>
+      </div>`;
     const q = (n: string) => this.root.querySelector<HTMLElement>(`[data-el="${n}"]`)!;
     this.el = {
       waveLabel: q('waveLabel'), lives: q('lives'), credits: q('credits'), wave: q('wave'), waves: q('waves'), left: q('left'),
@@ -87,6 +101,7 @@ export class Hud {
   }
 
   private update(s: GameState) {
+    this.last = s;
     const key = s.towers.map((t) => `${t.id}:${t.cost}`).join();
     if (key !== this.towersKey) {
       this.towersKey = key;

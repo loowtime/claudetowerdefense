@@ -21,6 +21,7 @@ export class Menu {
   private owned = new Set<string>(['haiku-dew']);
   private result = { won: false, wave: 0 };
   private load = { done: 0, total: 0, tip: Math.floor(Math.random() * 100) };
+  private mapPhotos: Record<string, string> = {}; // Fotos der 3D-Karten für die Kartenwahl
 
   constructor(
     private root: HTMLElement,
@@ -59,7 +60,7 @@ export class Menu {
   private render(): string {
     switch (this.screen) {
       case 'main': return S.mainScreen();
-      case 'karten': return S.mapScreen(this.mapId);
+      case 'karten': return S.mapScreen(this.mapId, this.mapPhotos);
       case 'shop': return S.shopScreen(this.tokens, this.owned);
       case 'erfolge': return S.achievementScreen();
       case 'einstellungen': return S.settingsScreen();
@@ -120,8 +121,20 @@ export class Menu {
   loading(done: number, total: number): void {
     this.load.done = done;
     this.load.total = total;
-    if (this.screen !== 'laden') this.show('laden');
-    else this.root.innerHTML = this.render();
+    if (this.screen !== 'laden') return this.show('laden');
+    // Nur Fortschritt aktualisieren, nicht neu zeichnen: sonst startet die Logo-Drehung bei jedem Schritt neu
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const lit = Math.round((pct / 100) * S.RAM_CHIPS);
+    this.root.querySelector('.load-ram')?.setAttribute('aria-valuenow', String(pct));
+    this.root.querySelectorAll('.load-ram i').forEach((chip, i) => chip.classList.toggle('on', i < lit));
+    const text = this.root.querySelector('.load-text');
+    if (text) text.textContent = total ? `Lade 3D-Modelle · ${done} von ${total}` : 'Starte …';
+  }
+
+  /** Fotos der echten 3D-Karten; ersetzen in der Kartenwahl die Weg-Skizzen. */
+  setMapPhotos(photos: Record<string, string>): void {
+    this.mapPhotos = photos;
+    if (this.screen === 'karten') this.root.innerHTML = this.render();
   }
 
   /** Nach dem Laden in den Screen aus der URL (sonst Hauptmenü). */

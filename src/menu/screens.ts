@@ -57,7 +57,8 @@ function mapPreview(m: MapDef): string {
   return `<svg class="map-preview" viewBox="0 0 ${m.cols} ${m.rows}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${blocked}${lines}</svg>`;
 }
 
-export function mapScreen(mapId: string): string {
+/** photos: echte Fotos der 3D-Karten (aus src/main.ts); fehlt eines, bleibt die Weg-Skizze. */
+export function mapScreen(mapId: string, photos: Record<string, string> = {}): string {
   const maps = Object.entries(MAPS)
     .map(([id, m]) => {
       const facts = [
@@ -67,7 +68,7 @@ export function mapScreen(mapId: string): string {
       ].join(', ');
       return `
     <button class="map${id === mapId ? ' is-selected' : ''}" data-action="map:${esc(id)}" aria-pressed="${id === mapId}">
-      ${mapPreview(m)}
+      ${photos[id] ? `<img class="map-preview map-photo" src="${photos[id]}" alt="">` : mapPreview(m)}
       <span class="map-name">${esc(m.name)}</span>
       <span class="map-text">${facts}</span>
     </button>`;
@@ -163,14 +164,21 @@ const TIPS = [
   'Mit der Leertaste startest du die nächste Welle.',
 ];
 
+export const RAM_CHIPS = 8;
+
 export function loadingScreen(done: number, total: number, tip: number): string {
-  const pct = total ? Math.round((done / total) * 100) : 100;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const lit = Math.round((pct / 100) * RAM_CHIPS);
+  // 3D-Sternchen: gleiche Form mehrfach hintereinander gestapelt (translateZ), dreht sich als Ganzes
+  const layers = Array.from({ length: 7 }, (_, i) => `<span style="--z:${i}">${sparkle()}</span>`).join('');
+  const chips = Array.from({ length: RAM_CHIPS }, (_, i) => `<i${i < lit ? ' class="on"' : ''}></i>`).join('');
   return `
   <div class="loading">
+    <div class="load-logo" aria-hidden="true"><div class="load-logo-spin">${layers}</div></div>
     <h1 class="title"><span class="t1">Claude</span><span class="t2">Tower Defense</span></h1>
-    <div class="load-bar" role="progressbar" aria-label="Modelle laden" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
-    <p class="load-text">${total ? `Lade 3D-Modelle, ${done} von ${total}` : 'Starte'}</p>
-    <p class="load-tip">${TIPS[tip % TIPS.length]}</p>
+    <div class="load-ram" role="progressbar" aria-label="Modelle laden" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">${chips}</div>
+    <p class="load-text">${total ? `Lade 3D-Modelle · ${done} von ${total}` : 'Starte …'}</p>
+    <p class="load-tip"><b>Tipp</b> ${TIPS[tip % TIPS.length]}</p>
   </div>`;
 }
 

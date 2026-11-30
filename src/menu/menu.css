@@ -404,3 +404,170 @@ select {
   .panel { border-right: 0; }
   .row { font-size: 17px; }
 }
+
+/* ---------- 3D-Look ----------
+ * Gleiche Sprache wie das Spiel-HUD (hud.css): Ton-Kacheln im Abendlicht, Licht warm von links oben,
+ * feste dunkle Unterkante als Tiefe, weicher Schatten. Erhaben = Kacheln/Tasten, eingelassen = Vorschauen/Balken.
+ */
+#ui {
+  --edge: #140f0d;
+  --tile-top: #3a2d27;
+  --tile-bottom: #241b17;
+  --rim: inset 0 1px 0 rgb(255 217 184 / 0.14), inset 0 -1px 0 rgb(0 0 0 / 0.35);
+  --raised: var(--rim), 0 6px 0 var(--edge), 0 16px 28px rgb(0 0 0 / 0.45);
+  --sunken: inset 0 3px 8px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 217 184 / 0.08);
+}
+
+/* Titel als herausgeprägte Schrift */
+.title .t1 { text-shadow: 0 1px 0 #d9cfc2, 0 2px 0 #c2b6a8, 0 3px 0 #a99d90, 0 4px 0 #8f8377, 0 5px 0 #75695e, 0 10px 18px rgb(0 0 0 / 0.55); }
+.title .t2 { text-shadow: 0 1px 0 #c8684a, 0 2px 0 #b85a3c, 0 3px 0 #9c4a30, 0 4px 0 #803c26, 0 8px 14px rgb(0 0 0 / 0.5); }
+.panel-head h2, .dialog h2 { text-shadow: 0 1px 0 #c2b6a8, 0 2px 0 #a99d90, 0 3px 0 #85796d, 0 7px 12px rgb(0 0 0 / 0.5); }
+
+/* Haupt-Taste: Ton mit Kante, sinkt beim Klicken ein */
+.play {
+  background: linear-gradient(180deg, #e58a6b, var(--clay));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 7px 0 var(--clay-deep), 0 18px 30px rgb(0 0 0 / 0.45);
+  transition: transform 0.12s, box-shadow 0.12s, background-color 0.15s;
+}
+.play:hover { background: linear-gradient(180deg, #f09a7c, #e07f5f); transform: translateY(-2px); }
+.play:active { transform: translateY(5px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 2px 0 var(--clay-deep), 0 6px 12px rgb(0 0 0 / 0.4); }
+.play .spark { filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.25)); }
+
+/* Menüeinträge: Schrift mit leichter Tiefe, heben sich beim Hover */
+.item { text-shadow: 0 2px 0 rgb(0 0 0 / 0.45); transition: transform 0.15s; }
+.item:not(.locked):hover, .item:not(.locked):focus-visible { transform: translateX(4px); }
+.badge { background: var(--tile-bottom); box-shadow: 0 2px 0 var(--edge); }
+
+/* Zurück-Taste als kleine Kachel */
+.back {
+  padding: 6px 12px 7px 8px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, var(--tile-top), var(--tile-bottom));
+  box-shadow: var(--rim), 0 3px 0 var(--edge);
+  transition: transform 0.12s, box-shadow 0.12s, color 0.15s;
+}
+.back:active { transform: translateY(2px); box-shadow: var(--rim), 0 1px 0 var(--edge); }
+
+/* Kacheln: Karten, Skins, Erfolge */
+.map, .skin, .ach {
+  background: linear-gradient(165deg, var(--tile-top), var(--tile-bottom));
+  border-color: rgb(255 217 184 / 0.07);
+  box-shadow: var(--raised);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s, border-color 0.15s;
+}
+.map:hover, .skin:hover {
+  transform: perspective(900px) rotateX(4deg) translateY(-5px);
+  box-shadow: var(--rim), 0 10px 0 var(--edge), 0 26px 36px rgb(0 0 0 / 0.5);
+}
+.map:active { transform: translateY(3px); box-shadow: var(--rim), 0 2px 0 var(--edge), 0 6px 10px rgb(0 0 0 / 0.4); }
+.map.is-selected {
+  border-color: var(--clay);
+  transform: translateY(-5px);
+  box-shadow: var(--rim), 0 10px 0 var(--clay-deep), 0 0 30px rgb(217 119 87 / 0.35), 0 26px 36px rgb(0 0 0 / 0.5);
+}
+.ach.is-unlocked { box-shadow: var(--rim), 0 6px 0 color-mix(in srgb, var(--opus) 40%, var(--edge)), 0 16px 28px rgb(0 0 0 / 0.45); }
+
+/* Eingelassen: Vorschauen, Balken, Schalter */
+.map-preview, .skin-preview { box-shadow: var(--sunken); }
+.map-preview polyline { filter: drop-shadow(0 0.4px 0 rgb(0 0 0 / 0.5)); }
+.skin-preview .spark { filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.5)); animation: float 3.2s ease-in-out infinite; }
+.skin:nth-child(2n) .skin-preview .spark { animation-delay: -1.6s; }
+.bar, .load-bar, .seg { box-shadow: var(--sunken); }
+.bar span, .load-bar span { background: linear-gradient(180deg, #e58a6b, var(--clay)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3); }
+.switch { box-shadow: var(--sunken); }
+.switch::before { box-shadow: 0 2px 0 rgb(0 0 0 / 0.35); }
+.seg input:checked + span { box-shadow: 0 3px 0 #c9bfb2; }
+
+/* Kaufen-Taste aus Papier */
+.buy { box-shadow: inset 0 1px 0 #fff, 0 4px 0 #c9bfb2, 0 8px 14px rgb(0 0 0 / 0.35); transition: transform 0.12s, box-shadow 0.12s; }
+.buy:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 1px 0 #fff, 0 1px 0 #c9bfb2; }
+.buy:disabled { box-shadow: var(--sunken); }
+
+/* Kontostand und Dialoge als Plaketten */
+.tokens { padding: 8px 16px 10px; border-radius: 14px; background: linear-gradient(160deg, var(--tile-top), var(--tile-bottom)); box-shadow: var(--raised); }
+.dialog {
+  background: linear-gradient(165deg, var(--tile-top), var(--ink));
+  box-shadow: var(--rim), 0 10px 0 var(--edge), 0 40px 60px rgb(0 0 0 / 0.55);
+}
+
+@keyframes float { 50% { transform: translateY(-6px) rotate(8deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skin-preview .spark { animation: none; }
+  .map:hover, .skin:hover { transform: none; }
+}
+
+/* ---------- Ladebildschirm (3D) ----------
+ * Mittig: drehendes 3D-Sternchen aus gestapelten Schichten, Titel, Fortschritt als RAM-Riegel
+ * (Platine #2F7A46, Kontakte #E2B04F aus CLAUDE.md), dessen Chips nacheinander aufleuchten.
+ */
+#ui[data-screen='laden'] {
+  place-items: center;
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgb(30 23 20 / 0.5), rgb(20 15 13 / 0.96));
+}
+.loading { display: grid; justify-items: center; text-align: center; padding: 24px; max-width: 560px; }
+.loading .title { justify-items: center; }
+
+.load-logo { position: relative; width: 112px; height: 112px; margin-bottom: 26px; perspective: 700px; }
+.load-logo::after { /* Schatten auf dem Boden */
+  content: '';
+  position: absolute;
+  left: 15%; right: 15%; bottom: -22px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.55), transparent);
+}
+.load-logo-spin { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: load-spin 5s linear infinite; }
+.load-logo-spin span {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc(var(--z) * -3px));
+  /* vorne Claude-Orange, nach hinten dunkler: wirkt wie ein massives Sternchen */
+  color: color-mix(in srgb, var(--clay) calc(100% - var(--z) * 11%), #2a120a);
+}
+.load-logo-spin .spark { width: 100%; height: 100%; }
+
+.load-ram {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  width: min(420px, 82vw);
+  margin-top: 34px;
+  padding: 12px 14px 24px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #37894f, #2f7a46);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 5px 0 #1c4a2b, 0 16px 28px rgb(0 0 0 / 0.45);
+}
+.load-ram::after { /* goldene Kontaktleiste */
+  content: '';
+  position: absolute;
+  left: 12px; right: 12px; bottom: 6px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, #e2b04f 0 5px, transparent 5px 8px);
+}
+.load-ram i {
+  flex: 1;
+  height: 28px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2a2522, #191513);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 2px 0 rgb(0 0 0 / 0.45);
+  transition: background-color 0.3s, box-shadow 0.3s;
+}
+.load-ram i.on {
+  background: linear-gradient(180deg, #e58a6b, var(--clay));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 2px 0 var(--clay-deep), 0 0 16px rgb(217 119 87 / 0.55);
+}
+.load-text { margin-top: 18px; }
+.load-tip { max-width: 44ch; }
+.load-tip b { color: var(--clay); font-weight: 700; margin-right: 6px; }
+
+@keyframes load-spin {
+  from { transform: rotateX(-14deg) rotateY(0deg); }
+  to { transform: rotateX(-14deg) rotateY(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-logo-spin { animation: none; transform: rotateX(-14deg) rotateY(-28deg); }
+}
+
+/* Kartenfotos (echte 3D-Ansicht der Map, gerendert in src/main.ts) statt Weg-Skizze */
+.map-photo { display: block; object-fit: cover; background: #241b17; }

@@ -1,12 +1,15 @@
 // Einstieg: ein WebGLRenderer und ein Render-Loop für das ganze Spiel; verbindet Menü und Spiel über den Event-Bus.
 import * as THREE from 'three';
+import { Game } from './game/engine';
+import { createPlayerDataCenter } from './game/map/props/playerDataCenter';
 import { GameSession } from './game/session';
-import { createLoader } from './game/view';
+import { createLoader, GameView } from './game/view';
 import { atLeast, preloadModels, TOWER_MODEL_URL } from './menu/assets';
 import { createDiorama } from './menu/background';
 import { Hud } from './menu/hud';
+import { renderTowerIcons, snapshot } from './menu/icons';
 import { Menu } from './menu/menu';
-import { MAPS } from './shared/content';
+import { MAPS, TOWER_TYPES } from './shared/content';
 import { bus } from './shared/events';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -85,20 +88,58 @@ bus.on('menu:quit', () => {
 bus.on('game:pause', () => { if (session) session.paused = true; });
 bus.on('game:resume', () => { if (session) session.paused = false; });
 
-new Hud(document.querySelector<HTMLElement>('#hud')!, bus);
+const hud = new Hud(document.querySelector<HTMLElement>('#hud')!, bus);
 const menu = new Menu(document.querySelector<HTMLElement>('#ui')!, bus);
+
+// Geladene Modelle verteilen: Clawd in die Menü-Vorschau, Turmbilder in die HUD-Leiste
+function useModels(models: Awaited<ReturnType<typeof preloadModels>>) {
+  towerModel = models.get(TOWER_MODEL_URL);
+  if (towerModel) diorama?.setTowerModel(towerModel);
+  // Jeder Turm mit dem Modell, das view.ts beim Platzieren nutzt: GLB aus content.ts, beim Rechenzentrum ohne GLB
+  // das eigene Modell aus src/game/map/props/playerDataCenter.ts. Türme ohne Modell behalten ihr Icon.
+  const towers = Object.entries(TOWER_TYPES).flatMap(([id, t]) => {
+    const gltf = t.model ? models.get(t.model) : undefined;
+    if (gltf) return [{ id, scene: gltf.scene }];
+    if (id === 'datacenter' && !t.model) {
+      const dc = createPlayerDataCenter().object;
+      dc.scale.setScalar(1); // startet für die Einbau-Animation winzig (0.001); fürs Foto in voller Größe
+      return [{ id, scene: dc }];
+    }
+    return [];
+  });
+  if (towers.length) hud.setIcons(renderTowerIcons(renderer, towers));
+}
+
+// Fotos aller Karten für die Kartenwahl: dieselbe 3D-Ansicht wie beim Spielstart, einmal offscreen gerendert und wieder freigegeben.
+function renderMapPhotos(): Record<string, string> {
+  const photos: Record<string, string> = {};
+  for (const [id, map] of Object.entries(MAPS)) {
+    const view = new GameView(renderer, new Game(map), loader);
+    // Eigene Foto-Kamera statt der Spielkamera (die lässt Platz fürs HUD und passt sich ans Fenster an):
+    // gleicher Blickwinkel wie im Spiel, Abstand so, dass die Karte das 5:3-Bild füllt.
+    const size = Math.max(map.cols, map.rows);
+    view.camera.aspect = 5 / 3; // wie .map-preview in menu.css
+    view.camera.updateProjectionMatrix();
+    view.camera.position.set(map.cols / 2, size * 0.68, map.rows / 2 + size * 0.5);
+    view.camera.lookAt(map.cols / 2, 0, map.rows / 2);
+    photos[id] = snapshot(renderer, view.scene, view.camera, 600, 360);
+    view.dispose();
+  }
+  return photos;
+}
 
 // Direktstart ohne Menü fürs Testen: ?map=<id>
 const directMap = new URLSearchParams(location.search).get('map');
 if (directMap) {
   bus.emit('menu:start', { mapId: directMap, difficulty: 'normal' });
+  void preloadModels(() => {}).then(useModels); // nur für die Turmbilder; Spiel lädt seine Modelle selbst
 } else {
   // Ladebildschirm: Modelle aus content.ts vorladen, danach Clawd in die Menü-Vorschau setzen
   showMenuBackground();
   menu.loading(0, 0);
   void atLeast(preloadModels((done, total) => menu.loading(done, total)), 1400).then((models) => {
-    towerModel = models.get(TOWER_MODEL_URL);
-    if (towerModel) diorama?.setTowerModel(towerModel);
+    useModels(models);
     menu.ready();
+    setTimeout(() => menu.setMapPhotos(renderMapPhotos()), 0); // erst nach dem ersten Menü-Bild, damit der Start nicht hängt
   });
 }
