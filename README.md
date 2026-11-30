@@ -42,6 +42,7 @@ Details und Beispiele: [`src/game/README.md`](src/game/README.md). Alle Inhalte 
 **Währung: API-Credits**
 - Gezahlt wird mit Credits (`game.credits`, Startwert `startCredits` in der Map).
 - Verdient werden sie vor allem mit **Rechenzentren** (`datacenter`, 120 Credits): Die schießen nicht und zahlen nach jeder überstandenen Welle 30 Credits aus. Platzende Ballons geben zusätzlich ein paar Credits.
+- **Credits sind nicht die Shop-Tokens aus dem Menü.** Credits gelten nur in einer Partie. Nach dem Spiel meldet `game:over` mit `creditsEarned` und `creditsSpent`, wie viel verdient und ausgegeben wurde. Daraus kann das Menü Tokens für den Shop vergeben und Erfolge wie „Token-Sparer“ prüfen. Den aktuellen Kontostand fürs HUD liefert `game:credits`.
 
 **Türme** (IDs für Menü und Assets)
 
@@ -63,7 +64,8 @@ Details und Beispiele: [`src/game/README.md`](src/game/README.md). Alle Inhalte 
 | `menu:quit` | – | Menü → Spiel |
 | `game:pause` / `game:resume` | – | Menü → Spiel |
 | `game:waveStart` | `{ wave, taunt }` | Spiel → Menü |
-| `game:over` | `{ won, wave }` | Spiel → Menü |
+| `game:over` | `{ won, wave, creditsEarned, creditsSpent }` | Spiel → Menü |
+| `game:credits` | `{ credits }`: aktueller Kontostand, bei jeder Änderung | Spiel → Menü (HUD) |
 
 Kartenwahl und Tower-Übersicht lesen `MAPS` und `TOWER_TYPES` aus `src/shared/content.ts`. Solange das Menü kein `menu:start` sendet, startet das Spiel direkt (`src/main.ts`).
 
