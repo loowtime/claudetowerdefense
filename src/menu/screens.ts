@@ -87,7 +87,7 @@ export function shopScreen(tokens: number, owned: Set<string>): string {
         .map((s) => {
           const has = owned.has(s.id);
           const poor = !has && s.price > tokens;
-          const label = has ? 'Gekauft' : poor ? 'Zu wenig Tokens' : `Kaufen für ${s.price.toLocaleString('de-DE')}`;
+          const label = has ? 'Gekauft' : poor ? 'Zu wenig Credits' : `Kaufen für ${s.price.toLocaleString('de-DE')}`;
           return `
           <div class="skin${has ? ' is-owned' : ''}" style="--a:${s.colors[0]};--b:${s.colors[1]}">
             <div class="skin-preview">${sparkle()}</div>
@@ -102,7 +102,7 @@ export function shopScreen(tokens: number, owned: Set<string>): string {
   return panel(
     'Model-Shop',
     `<div class="shop">${groups}</div>`,
-    `<p class="tokens" aria-live="polite">${sparkle()}<span>${tokens.toLocaleString('de-DE')} Tokens</span></p>`,
+    `<p class="tokens" aria-live="polite">${sparkle()}<span>${tokens.toLocaleString('de-DE')} Credits</span></p>`,
   );
 }
 
@@ -153,6 +153,25 @@ export function settingsScreen(): string {
       </label>
     </div>`,
   );
+}
+
+const TIPS = [
+  'Rechenzentren schießen nicht, zahlen aber nach jeder Welle 30 Credits.',
+  'Platzt ein Server-Rack, kommen zwei 64-GB-Ballons heraus.',
+  'Fable feuert am schnellsten, kostet aber 400 Credits.',
+  'Opus macht Flächenschaden, ideal gegen dichte Wellen.',
+  'Mit der Leertaste startest du die nächste Welle.',
+];
+
+export function loadingScreen(done: number, total: number, tip: number): string {
+  const pct = total ? Math.round((done / total) * 100) : 100;
+  return `
+  <div class="loading">
+    <h1 class="title"><span class="t1">Claude</span><span class="t2">Tower Defense</span></h1>
+    <div class="load-bar" role="progressbar" aria-label="Modelle laden" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    <p class="load-text">${total ? `Lade 3D-Modelle, ${done} von ${total}` : 'Starte'}</p>
+    <p class="load-tip">${TIPS[tip % TIPS.length]}</p>
+  </div>`;
 }
 
 export function pauseScreen(): string {

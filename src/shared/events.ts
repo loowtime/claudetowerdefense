@@ -1,13 +1,30 @@
 // Schnittstelle Menü <-> Spiel. Menü und Spiel kennen sich nicht, nur diese Events.
 import type { Difficulty } from './types';
 
+/** Alles, was das Spiel-HUD anzeigt. Kommt per game:state, nur wenn sich etwas ändert. */
+export interface GameState {
+  lives: number;
+  credits: number;
+  wave: number;
+  waves: number | null; // null = endlos (Ersatzwellen bzw. Claude)
+  phase: 'build' | 'loading' | 'wave' | 'over' | 'won';
+  enemiesLeft: number; // Ballons auf der Karte + noch nicht gestartete
+  selected: string; // gewählter Turm-Typ
+  towers: { id: string; name: string; cost: number }[];
+}
+
 export type AppEvents = {
   'menu:start': { mapId: string; difficulty: Difficulty };
   'menu:quit': void; // zurück ins Hauptmenü, Spiel wird beendet
   'game:pause': void;
   'game:resume': void;
   'game:waveStart': { wave: number; taunt: string };
-  'game:over': { won: boolean; wave: number };
+  // creditsEarned/creditsSpent: API-Credits dieser Partie, z. B. für Shop-Belohnung und Erfolge im Menü.
+  'game:over': { won: boolean; wave: number; creditsEarned: number; creditsSpent: number };
+  'game:credits': { credits: number }; // aktueller Kontostand, bei jeder Änderung (für das HUD im Menü)
+  'game:state': GameState; // Spiel-HUD (src/menu/hud.ts)
+  'menu:selectTower': { id: string }; // Klick im Turm-Dock
+  'menu:startWave': void; // Welle-Button im HUD (wie Leertaste)
 };
 
 type Args<T> = T extends void ? [] : [T];
