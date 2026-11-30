@@ -42,4 +42,14 @@ export interface MapDef {
   towers?: Record<string, TowerDef>; // zusätzliche Türme nur für diese Map
   waves?: WaveDef[]; // ohne: endlose Ersatzwellen bzw. Claude
   model?: string; // Karten-Modell; ersetzt die Platzhalter-Kacheln
+  // Optional (Map-Gelände, siehe src/game/map/README.md):
+  terrain?: string[]; // eine Zeichenkette pro Zeile, ein Zeichen pro Tile (Zonen-Legende in src/shared/mapTerrain.ts)
+  decor?: DecorDef[]; // Deko-Objekte; ihre Tiles sind automatisch nicht bebaubar
+}
+
+export interface DecorDef {
+  type: string; // z. B. "goldenGate", "dataCenter", "cactus" (Liste: src/game/map/props/)
+  at: [number, number]; // linke obere Tile [Spalte, Zeile]
+  size?: [number, number]; // Breite x Höhe in Tiles, Standard [1, 1]
+  rot?: number; // Drehung in 90°-Schritten (0–3)
 }

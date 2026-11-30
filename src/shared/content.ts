@@ -1,4 +1,5 @@
 // Spielinhalte, die auch das Menü braucht (Tower-Übersicht, Kartenwahl).
+import { withTerrain } from './mapTerrain';
 import type { EnemyDef, MapDef, TowerDef } from './types';
 
 // Rollen laut docs/asset-plan.md: Haiku Einstieg, Sonnet schnell, Opus Fläche, Fable Endgame.
@@ -26,5 +27,5 @@ export const ENEMY_TYPES: Record<string, EnemyDef> = {
 // Jede JSON-Datei in ./maps ist automatisch eine Map; die ID ist der Dateiname.
 const files = import.meta.glob<MapDef>('./maps/*.json', { eager: true, import: 'default' });
 export const MAPS: Record<string, MapDef> = Object.fromEntries(
-  Object.entries(files).map(([path, map]) => [path.replace(/^.*\/|\.json$/g, ''), map]),
+  Object.entries(files).map(([path, map]) => [path.replace(/^.*\/|\.json$/g, ''), withTerrain(map)]),
 );
